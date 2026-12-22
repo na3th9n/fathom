@@ -117,7 +117,7 @@ function startRun(deck: Deck) {
   const seq = buildSequence(deck);
   run = { deck, mode, queue: seq, total: seq.length, done: 0, misses: 0, hints: 0, lives: 3, t0: 0, ms: 0, streak: 0, bestStreak: 0, cur: null, curMiss: 0, missed: new Set(), requeued: new Set(), over: false, locked: true, hinted: false, first: seq.length };
   chart.clearSt(); clearLabels(); hoverId = null;
-  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map();
+  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map(); foundIds = new Set();
   chart.setDeck([...deckSet]);
   chart.setActive(true);
   chart.showOceanLines(deck.id === "five-oceans");
@@ -142,6 +142,7 @@ const wait = (ms: number) => (FAST ? 1 : ms);
 /** game-flow timer; in fast mode it is a microtask so a background tab cannot throttle it */
 const later = (fn: () => void, ms: number) => (FAST ? queueMicrotask(fn) : void setTimeout(fn, ms));
 let found = new Map<string, { text: string; col: string }>();
+let foundIds = new Set<string>();
 let deckSet = new Set<string>();
 let gone = new Set<string>();
 const idsOf = (it: Item): string[] => (it.pair ? [...it.ids, ...it.pair.ids] : it.ids);
@@ -241,6 +242,7 @@ function onClick(e: maplibregl.MapMouseEvent) {
   const item = run.cur;
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
+  if (!v.right && v.flash && foundIds.has(v.flash)) { toast("good", "Already charted", "That one is done. Find the next."); return; }
   if (v.neutral) { toast("bad", "Hatched waters", v.text); return; }
   if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
   if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y, e.lngLat);
@@ -250,9 +252,9 @@ function onCorrect(item: Item, x: number, y: number) {
   const r = run!; r.locked = true;
   const firstTime = !found.has(item.label), col = OK_COLORS[found.size % OK_COLORS.length];
   ungray(); chart.setOk(item.ids, col); addLabel(item);
+  item.ids.forEach((id) => foundIds.add(id));
   if (firstTime) { found.set(item.label, { text: item.reveal ?? item.label, col }); r.done++; }   // progress counts distinct items only
   r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
-  if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); }   // missed once: ask again later (practice), but it never changes the total
   sound.good(r.streak - 1); celebrate(x, y, r.streak); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
   const combo = $("combo"); if (r.streak >= 3) { combo.hidden = false; combo.textContent = `${r.streak} in a row!`; combo.style.animation = "none"; void combo.offsetWidth; combo.style.animation = ""; } else combo.hidden = true;
   updateProgress();

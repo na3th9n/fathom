@@ -27,7 +27,7 @@ Natural Earth into gitignored `tools/src`), `npm run build:data` (regenerate `pu
 - `legacy/` — first prototype (daily 5-prompt game), kept for reference only.
 
 ## Game rules
-Learn mode: hints, no penalty, missed items requeued once. Master: 3 lives, no hints. Score = ms + 5000×misses + 4000×hints
+Learn mode: hints, no penalty. Every item is asked exactly once (no requeue): wrong taps count as misses but the run ends when each item has been found once. Tapping an already-found item is a free no-op ("Already charted"). Master: 3 lives, no hints. Score = ms + 5000×misses + 4000×hints
 (lower better); rank by accuracy. Bests in localStorage `fathom2.best.<deck>.<mode>`; mute in `fathom.muted`.
 Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is followed by its capital prompt.
 
