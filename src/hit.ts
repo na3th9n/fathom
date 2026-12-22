@@ -98,8 +98,10 @@ export function pick(d: Data, lng: number, lat: number, zoom: number, tolPx = 7)
 /** The province/prefecture under a point, if any. */
 export function pickRegion(d: Data, lng: number, lat: number, country: string): Water | null {
   lng = ((((lng + 180) % 360) + 360) % 360) - 180;
-  for (const r of d.regions) if (r.id.startsWith(country + "-") && inWater(r, lng, lat)) return r;
-  return null;
+  // simplified provinces can overlap (Ningxia sits inside Inner Mongolia), so the smallest region containing the point wins
+  let best: Water | null = null;
+  for (const r of d.regions) if (r.id.startsWith(country + "-") && inWater(r, lng, lat) && (!best || r.area < best.area)) best = r;
+  return best;
 }
 
 const R = 6371;

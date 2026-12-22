@@ -35,6 +35,16 @@ function waveTile(): { width: number; height: number; data: Uint8Array } {
   return { width: S * 2, height: S * 2, data: new Uint8Array(g.getImageData(0, 0, S * 2, S * 2).data.buffer) };
 }
 
+/** diagonal black-and-gray stripes: "this cannot be chosen" */
+function hatchTile(): { width: number; height: number; data: Uint8Array } {
+  const S = 14, c = document.createElement("canvas"); c.width = c.height = S * 2;
+  const g = c.getContext("2d")!; g.scale(2, 2);
+  g.fillStyle = "#a9a38f"; g.fillRect(0, 0, S, S);
+  g.strokeStyle = "#2f2a22"; g.lineWidth = 3; g.lineCap = "butt";
+  for (const o of [-S, 0, S]) { g.beginPath(); g.moveTo(o, S + 2); g.lineTo(o + S + 2, -2); g.stroke(); }
+  return { width: S * 2, height: S * 2, data: new Uint8Array(g.getImageData(0, 0, S * 2, S * 2).data.buffer) };
+}
+
 export interface Chart {
   map: maplibregl.Map;
   setSt(ids: string[], st: St | null): void;
@@ -70,6 +80,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
 
   map.on("load", () => {
     map.addImage("waves", waveTile(), { pixelRatio: 2 });
+    map.addImage("hatch", hatchTile(), { pixelRatio: 2 });
     map.addLayer({ id: "waves", type: "background", paint: { "background-pattern": "waves", "background-opacity": 0.55 } });
 
     map.addSource("water", { type: "geojson", data: data.waterGeo as any, promoteId: "id", tolerance: 0.2, buffer: 64, maxzoom: 9 });
@@ -77,7 +88,8 @@ export function createChart(container: HTMLElement, data: Data): Chart {
     map.addSource("borders", { type: "geojson", data: data.bordersGeo as any, tolerance: 0.4, maxzoom: 8 });
 
     const isSea = ["!", ["in", ["get", "kind"], ["literal", ["lake", "reservoir", "river"]]]];
-    const isLake = ["in", ["get", "kind"], ["literal", ["lake", "reservoir"]]];
+    const polyRiver = ["all", ["==", ["get", "kind"], "river"], ["==", ["geometry-type"], "Polygon"]];
+    const isLake = ["any", ["in", ["get", "kind"], ["literal", ["lake", "reservoir"]]], polyRiver];
 
     // highlighted seas sit under the land so overlap with coasts is hidden
     map.addLayer({
@@ -87,6 +99,12 @@ export function createChart(container: HTMLElement, data: Data): Chart {
         "fill-opacity": stMatch("st", { hover: 0.5, ok: 0.55, bad: 0.55, hint: 0.65, gone: 0.6 }, 0),
         "fill-opacity-transition": { duration: 160 }, "fill-color-transition": { duration: 160 },
       },
+    });
+    // faint outline of every choosable sea/bay/strait of the deck (under the land, so only open-water stretches show)
+    map.addLayer({
+      id: "deck-outline-sea", type: "line", source: "water", filter: ["all", isSea, ["!=", ["get", "kind"], "ocean"]] as any,
+      layout: { "line-join": "round" },
+      paint: { "line-color": PAL.ink, "line-dasharray": [4, 3], "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1, 6, 1.8], "line-opacity": ["case", ["boolean", ["feature-state", "deck"], false], 0.42, 0] as any },
     });
     // the ripple of the coast: three soft bands drawn under the land
     for (const [w, o, b] of [[24, 0.07, 14], [12, 0.10, 8], [4, 0.20, 2]] as const) {
@@ -131,8 +149,16 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       },
     });
     map.addLayer({
+      id: "lake-hatch", type: "fill", source: "water", filter: isLake as any,
+      paint: { "fill-pattern": "hatch", "fill-opacity": 0 },
+    });
+    map.addLayer({
       id: "lake-edge", type: "line", source: "water", filter: isLake as any,
       paint: { "line-color": PAL.ink, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 7, 1.2], "line-opacity": 0.85 },
+    });
+    map.addLayer({
+      id: "deck-outline-lake", type: "line", source: "water", filter: isLake as any, layout: { "line-join": "round" },
+      paint: { "line-color": "#2a1d10", "line-dasharray": [3, 2], "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1, 5, 1.8, 9, 2.6], "line-opacity": ["case", ["boolean", ["feature-state", "deck"], false], 0.95, 0] as any },
     });
     map.addLayer({
       id: "city-ring", type: "circle", source: "cities", filter: none,
@@ -153,7 +179,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
     const keep: any = ["any", ["!", plain], ["boolean", ["feature-state", "deck"], false]];
     const vis = (n: number): any => ["case", keep, 1, ["<=", ["get", "rank"], n], 0.9, 0];
     map.addLayer({
-      id: "river", type: "line", source: "water", filter: ["==", ["get", "kind"], "river"] as any,
+      id: "river", type: "line", source: "water", filter: ["all", ["==", ["get", "kind"], "river"], ["==", ["geometry-type"], "LineString"]] as any,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": stMatch("st", COLORS, PAL.river),
@@ -177,6 +203,8 @@ export function createChart(container: HTMLElement, data: Data): Chart {
     map, ready,
     setActive(on) {
       map.setPaintProperty("lake-area", "fill-color", lakeColor(on));
+      map.setPaintProperty("lake-hatch", "fill-opacity", on ? ["case", ["boolean", ["feature-state", "deck"], false], 0, 0.92] : 0);
+      map.setPaintProperty("lake-edge", "line-color", on ? ["case", ["boolean", ["feature-state", "deck"], false], PAL.ink, "#2f2a22"] : PAL.ink);
       map.setPaintProperty("river", "line-color", riverColor(on));
       map.setPaintProperty("river", "line-opacity", riverOpacity(on));
     },

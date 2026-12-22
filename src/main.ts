@@ -120,7 +120,7 @@ function startRun(deck: Deck) {
   const seq = buildSequence(deck);
   run = { deck, mode, queue: seq, total: seq.length, done: 0, misses: 0, hints: 0, lives: 3, t0: 0, ms: 0, streak: 0, bestStreak: 0, cur: null, curMiss: 0, missed: new Set(), requeued: new Set(), over: false, locked: true, hinted: false, first: seq.length };
   chart.clearSt(); clearLabels(); hoverId = null;
-  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map();
+  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map(); foundIds = new Set();
   chart.setDeck([...deckSet]);
   chart.setActive(true);
   chart.showOceanLines(deck.id === "five-oceans");
@@ -133,13 +133,19 @@ function startRun(deck: Deck) {
   $("clock").textContent = "0:00.0"; $("combo").hidden = true;
   const wide = innerWidth > 820;
   legend.hidden = false; legend.classList.toggle("collapsed", !wide); renderLegend();
-  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: wide ? 100 : legend.offsetHeight + 40, left: 50, right: wide ? legend.offsetWidth + 50 : 30 }, duration: 1500, maxZoom: 9 });
+  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: wide ? 100 : legend.offsetHeight + 40, left: 50, right: wide ? legend.offsetWidth + 50 : 30 }, duration: FAST ? 0 : 1500, maxZoom: 9 });
   clearInterval(clockTimer);
   clockTimer = window.setInterval(() => { if (run && run.t0 && !run.over) { run.ms = performance.now() - run.t0; $("clock").textContent = fmtTime(run.ms); } }, 100);
   updateProgress(); nextItem(true);
 }
 
+/** `?fast` in the URL skips animations and shortens delays so automated playthroughs (tests/play-all.js) run quickly. */
+const FAST = new URLSearchParams(location.search).has("fast");
+const wait = (ms: number) => (FAST ? 1 : ms);
+/** game-flow timer; in fast mode it is a microtask so a background tab cannot throttle it */
+const later = (fn: () => void, ms: number) => (FAST ? queueMicrotask(fn) : void setTimeout(fn, ms));
 let found = new Map<string, { text: string; col: string }>();
+let foundIds = new Set<string>();
 let deckSet = new Set<string>();
 let gone = new Set<string>();
 const idsOf = (it: Item): string[] => (it.pair ? [...it.ids, ...it.pair.ids] : it.ids);
@@ -166,7 +172,7 @@ function nextItem(first = false) {
   const [kind, big] = promptWords(it);
   $("promptKind").textContent = kind; $("promptName").textContent = big;
   rb.classList.remove("pop"); void (rb as HTMLElement).offsetWidth; rb.classList.add("pop");
-  setTimeout(() => { r.locked = false; }, first ? 900 : 0);
+  later(() => { r.locked = false; }, first ? 900 : 0);
 }
 
 const legend = document.getElementById("legend")!;
@@ -207,7 +213,7 @@ function updateProgress() {
 }
 
 const tolCity = () => (coarse ? 44 : 30);
-interface Verdict { right: boolean; flash?: string; text: string; head?: string }
+interface Verdict { neutral?: boolean; right: boolean; flash?: string; text: string; head?: string }
 
 function evaluate(item: Item, lng: number, lat: number): Verdict {
   const z = map.getZoom(), country = run!.deck.region;
@@ -227,6 +233,8 @@ function evaluate(item: Item, lng: number, lat: number): Verdict {
     return { right: false, text: r ? `${r.name} isn't one of these.` : "Nothing but open water out there." };
   }
   const p = pick(data, lng, lat, z, coarse ? 13 : 7), cands = p.cands.filter((c) => deckSet.has(c.id)), top = cands[0];
+  const offDeck = p.cands.find((c) => !deckSet.has(c.id) && (c.kind === "lake" || c.kind === "reservoir" || c.kind === "river"));
+  if (!top && offDeck) return { right: false, neutral: true, text: `${offDeck.name} is hatched: not part of this voyage.` };
   const dry = p.land || p.cands.some((c) => c.kind === "lake" || c.kind === "reservoir" || c.kind === "river");
   return { right: cands.some((c) => item.ids.includes(c.id)), flash: top?.id, text: top ? `That's ${top.name}.` : dry ? "That's dry land." : "Nothing to find in these waters." };
 }
@@ -237,6 +245,8 @@ function onClick(e: maplibregl.MapMouseEvent) {
   const item = run.cur;
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
+  if (!v.right && v.flash && foundIds.has(v.flash)) { toast("good", "Already charted", "That one is done. Find the next."); return; }
+  if (v.neutral) { toast("bad", "Hatched waters", v.text); return; }
   if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
   if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y, e.lngLat);
 }
@@ -245,13 +255,13 @@ function onCorrect(item: Item, x: number, y: number) {
   const r = run!; r.locked = true; stopGlow?.();
   const firstTime = !found.has(item.label), col = OK_COLORS[found.size % OK_COLORS.length];
   ungray(); chart.setOk(item.ids, col); addLabel(item);
+  item.ids.forEach((id) => foundIds.add(id));
   if (firstTime) { found.set(item.label, { text: item.reveal ?? item.label, col }); r.done++; }   // progress counts distinct items only
   r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
-  if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); }   // missed once: ask again later (practice), but it never changes the total
   sound.good(r.streak - 1); celebrate(x, y, r.streak); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
   const combo = $("combo"); if (r.streak >= 3) { combo.hidden = false; combo.textContent = `${r.streak} in a row!`; combo.style.animation = "none"; void combo.offsetWidth; combo.style.animation = ""; } else combo.hidden = true;
   updateProgress();
-  setTimeout(() => { if (run !== r || r.over) return; if (!r.queue.length) finish(true); else nextItem(); }, 750);
+  later(() => { if (run !== r || r.over) return; if (!r.queue.length) finish(true); else nextItem(); }, 750);
 }
 
 function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: number; lat: number }) {
@@ -266,7 +276,7 @@ function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: numbe
   toast("bad", v.head || sample(["Arr, not quite!", "Blimey!", "Shiver me timbers!", "Avast!", "Wrong tack!"]), v.text);
   if (r.mode === "master") {
     r.lives--; const hearts = $("lives").querySelectorAll("svg"); hearts[r.lives]?.classList.add("lost");
-    if (r.lives <= 0) { r.locked = true; setTimeout(() => { if (run === r) finish(false); }, 700); return; }
+    if (r.lives <= 0) { r.locked = true; later(() => { if (run === r) finish(false); }, 700); return; }
   } else if (r.curMiss >= 2 && !r.hinted) { setTimeout(() => { if (run === r && r.cur === item && !r.locked) hint(true); }, 500); }
 }
 
@@ -304,7 +314,7 @@ function finish(win: boolean) {
   const score = r.ms + r.misses * 5000 + r.hints * 4000;
   if (win) {
     const b = getBest(r.deck, r.mode);
-    if (!b || score < b.score) { record = true; localStorage.setItem(bestKey(r.deck, r.mode), JSON.stringify({ score, ms: r.ms, misses: r.misses, rank } satisfies Best)); }
+    if (!FAST && (!b || score < b.score)) { record = true; localStorage.setItem(bestKey(r.deck, r.mode), JSON.stringify({ score, ms: r.ms, misses: r.misses, rank } satisfies Best)); }
     sound.win(); sound.jackpot(); coins();
   } else sound.lose();
   const missedList = [...r.missed];
@@ -321,7 +331,7 @@ function finish(win: boolean) {
       <div class="row-btns"><button class="btn" id="rAgain">Sail again</button><button class="btn alt" id="rBack">Back to atlas</button></div></div>`;
     $("rAgain").onclick = () => { const d = r.deck; startRun(d); };
     $("rBack").onclick = backToAtlas;
-  }, win ? 1100 : 500);
+  }, win ? wait(1100) : wait(500));
 }
 
 function endRunUi() {
@@ -414,12 +424,13 @@ function coinStorm(n: number, min: number, max: number, spread = 1800) {
   }
 }
 function celebrate(x: number, y: number, streak: number) {
+  if (FAST) return;
   const big = innerWidth > 820 ? 1 : 0.7;
   if (streak >= 5 && streak % 5 === 0) { coinBurst(x, y, 24, 40 * big, 70 * big); coinStorm(70, 60 * big, 110 * big, 1200); sound.streak(5); sound.coin(26); }
   else if (streak >= 3) { coinBurst(x, y, 12 + Math.min(streak, 4) * 5, 34 * big, 62 * big); sound.streak(3); sound.coin(12); }
   else { coinBurst(x, y, 12, 28 * big, 46 * big); sound.coin(5); }
 }
-function coins() { sound.coin(40); coinStorm(innerWidth > 820 ? 200 : 110, 70, 140, 2200); }
+function coins() { if (FAST) return; sound.coin(40); coinStorm(innerWidth > 820 ? 200 : 110, 70, 140, 2200); }
 
 /** wrong tap: an arrow towards the real thing and how far away it is */
 function fmtKm(k: number): string {
@@ -452,7 +463,7 @@ function wireUi() {
   $("modeLearn").onclick = () => setMode("learn"); $("modeMaster").onclick = () => setMode("master");
   $("atlasToggle").onclick = () => atlas.classList.toggle("collapsed");
   addEventListener("keydown", (e) => { if (e.key === "Escape" && run && $("results").hidden) backToAtlas(); });
-  if (import.meta.env.DEV) (window as any).__fathom = { get run() { return run; }, data, map, chart, pick: (lng: number, lat: number) => pick(data, lng, lat, map.getZoom()), startRun, decks: data.decks };
+  if (import.meta.env.DEV) (window as any).__fathom = { get run() { return run; }, get found() { return found; }, evaluate: (it: Item, lng: number, lat: number) => evaluate(it, lng, lat), setMode: (m: Mode) => { mode = m; }, data, map, chart, pick: (lng: number, lat: number) => pick(data, lng, lat, map.getZoom()), startRun, decks: data.decks };
 }
 
 boot().catch((err) => { console.error(err); $("loading").innerHTML = `<p>Something went wrong unrolling the charts.</p><p style="font-size:16px">${esc(String(err))}</p>`; });

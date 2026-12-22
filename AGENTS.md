@@ -27,7 +27,7 @@ Natural Earth into gitignored `tools/src`), `npm run build:data` (regenerate `pu
 - `legacy/` — first prototype (daily 5-prompt game), kept for reference only.
 
 ## Game rules
-Learn mode: hints, no penalty, missed items requeued once. Master: 3 lives, no hints. Score = ms + 5000×misses + 4000×hints
+Learn mode: hints, no penalty. Every item is asked exactly once (no requeue): wrong taps count as misses but the run ends when each item has been found once. Tapping an already-found item is a free no-op ("Already charted"). Master: 3 lives, no hints. Score = ms + 5000×misses + 4000×hints
 (lower better); rank by accuracy. Bests in localStorage `fathom2.best.<deck>.<mode>`; mute in `fathom.muted`.
 Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is followed by its capital prompt.
 
@@ -53,9 +53,23 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
 ## Tests
 - `npm test` (vitest, `tests/data.test.ts`): every deck item resolves to real data, Five Oceans has exactly 5, Japan 47 / China 31,
   hit-testing and km-distance sanity. Run after any change to `tools/` or `src/hit.ts`/`src/data.ts`.
+- `tests/play-all.js` — **plays every deck to the end** (Learn with wrong taps, then Master with none) in the real page, using
+  the game's own click path. Open `npm run dev` at `/?fast` (fast mode: no animations, microtask timers, no records saved),
+  bring the browser pane to the front (hidden panes throttle timers), run the script (it takes ~50 s; start it without awaiting
+  and poll `window.__playReport`; don't edit files meanwhile or Vite will reload the page). Expect `problems: "PASS"`.
+  It also lists "tinyItems" that need ≥4.5 extra zoom levels to hit (informational). Run it after ANY change to decks, data,
+  hit-testing or the game loop. It has already caught: polygon rivers crashing hit-testing, provinces overlapping
+  (Ningxia inside Inner Mongolia), and a mislabelled deck.
 - `tests/smoke-browser.js`: paste into the console of `npm run dev` to play a whole deck with misses; asserts the progress
   total never changes (regression for the "1 of 6" bug — requeued misses must not bump `total`) and returns "PASS".
 - Always check phone width too (resize to 375x812): top bar, ribbon, toast, collapsed legend bar, Spyglass above it.
+
+## Non-choosable things and outlines
+- Lakes/rivers that are not in the current deck are hatched (diagonal black/gray, `lake-hatch` layer + `hatch` image) or grayed
+  (rivers); tapping a hatched lake is a free no-op toast ("Hatched waters"). Everything choosable gets a faint outline:
+  `deck-outline-lake` (dashed, above land) and `deck-outline-sea` (under land); Five Oceans also has `ocean-lines`.
+- Decks must list exactly what the card says: "The Five Great Lakes" has 5 items; bays/rivers are in "Great Lakes Bays & Rivers".
+- `pickRegion` returns the smallest containing region (provinces overlap after simplification).
 
 ## Legend, wrong-tap arrow, coins, streaks
 - `#legend` (index.html, `renderLegend` in main.ts) sits bottom-right on desktop; drag its top-left grip to resize (size saved in
