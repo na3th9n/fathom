@@ -25,6 +25,7 @@ expect blocked "GitHub token" leak.ts "const t = \"ghp_$(rand 'A-Za-z0-9' 36)\";
 expect blocked "personal email" leak.ts "// ask someone${at}gmail.com"
 expect blocked ".env file" .env.local "X=1"
 expect blocked "private doc" docs/private/plan.md "secret plan"
+expect allowed ".env.example" .env.example "KEY="
 expect allowed "clean file" ok.ts "export const x = 1;"
 echo 1 > m.ts; git add m.ts
 if git commit -qm "thanks someone${at}gmail.com" >/dev/null 2>&1; then echo "FAIL: email in message was allowed"; fail=1; else echo "ok: email in message blocked"; fi

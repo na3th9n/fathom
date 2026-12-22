@@ -2,11 +2,15 @@
 # Runs the independent review on every branch push. Skip once with: SKIP_REVIEW=1 git push
 set -euo pipefail
 if [ "${SKIP_REVIEW:-}" = 1 ]; then echo "pre-push: review skipped (SKIP_REVIEW=1)" >&2; exit 0; fi
+root=$(git rev-parse --show-toplevel)
 zero=0000000000000000000000000000000000000000
+main=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)
 while read -r _ local_sha remote_ref remote_sha; do
   [ "$local_sha" != "$zero" ] || continue                      # deleting a branch
   case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac   # tags
-  base=origin/main
-  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then base=$remote_sha; fi
-  bash "$(git rev-parse --show-toplevel)/scripts/review.sh" "$base" "$local_sha"
+  # A branch is reviewed as a whole, against the main branch, so an earlier skipped push is still covered.
+  # Pushing the main branch itself reviews only what is new on it.
+  base=$main
+  if [ "$remote_ref" = "refs/heads/${main#origin/}" ] && [ "$remote_sha" != "$zero" ]; then base=$remote_sha; fi
+  bash "$root/scripts/review.sh" "$base" "$local_sha"
 done
