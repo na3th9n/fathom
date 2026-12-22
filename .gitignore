@@ -2,3 +2,5 @@ node_modules
 dist
 tools/src
 .DS_Store
+.vercel
+.env*

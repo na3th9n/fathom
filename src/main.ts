@@ -1,9 +1,9 @@
 import "./style.css";
 import * as maplibregl from "maplibre-gl";
 import { loadData, labelPoint, type Data, type Deck, type Item } from "./data";
-import { createChart, type Chart } from "./chart";
+import { createChart, OK_COLORS, type Chart } from "./chart";
 import { pick, pickRegion, nearestCity, km } from "./hit";
-import { sound } from "./audio";
+import { sound, primeAudio } from "./audio";
 import { compassRose, ship, serpent, icons, xMark } from "./art";
 import { drawThumb } from "./thumbs";
 
@@ -117,8 +117,11 @@ function startRun(deck: Deck) {
   const seq = buildSequence(deck);
   run = { deck, mode, queue: seq, total: seq.length, done: 0, misses: 0, hints: 0, lives: 3, t0: 0, ms: 0, streak: 0, bestStreak: 0, cur: null, curMiss: 0, missed: new Set(), requeued: new Set(), over: false, locked: true, hinted: false, first: seq.length };
   chart.clearSt(); clearLabels(); hoverId = null;
-  chart.setDeck(deck.items.flatMap((i) => i.ids));
-  chart.showRegions(deck.region ?? null);
+  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set();
+  chart.setDeck([...deckSet]);
+  chart.setActive(true);
+  chart.showOceanLines(deck.id === "five-oceans");
+  chart.showRegions(deck.region ?? null, [...deckSet].filter((id) => data.cityById.has(id)));
   chart.setBorders(mode === "learn");
   atlas.classList.add("away"); app.classList.add("playing");
   hud.hidden = false; promptEl.hidden = false; actions.hidden = mode !== "learn";
@@ -131,6 +134,11 @@ function startRun(deck: Deck) {
   clockTimer = window.setInterval(() => { if (run && run.t0 && !run.over) { run.ms = performance.now() - run.t0; $("clock").textContent = fmtTime(run.ms); } }, 100);
   updateProgress(); nextItem(true);
 }
+
+let deckSet = new Set<string>();
+let gone = new Set<string>();
+const idsOf = (it: Item): string[] => (it.pair ? [...it.ids, ...it.pair.ids] : it.ids);
+function ungray() { if (gone.size) chart.setSt([...gone], null); gone = new Set(); }
 
 function buildSequence(deck: Deck): Item[] {
   let pool = shuffle(deck.items);
@@ -168,10 +176,10 @@ interface Verdict { right: boolean; flash?: string; text: string; head?: string 
 function evaluate(item: Item, lng: number, lat: number): Verdict {
   const z = map.getZoom(), country = run!.deck.region;
   if (item.type === "city") {
-    const pool = data.cities.filter((c) => c.country === country), n = nearestCity(pool, lng, lat, z);
+    const pool = data.cities.filter((c) => c.country === country && deckSet.has(c.id)), n = nearestCity(pool, lng, lat, z);
     const target = data.cityById.get(item.ids[0])!;
     if (n && n.city.id === target.id && n.px <= tolCity()) return { right: true, text: "" };
-    if (n && n.px <= tolCity()) return { right: false, text: `That's ${n.city.name}.` };
+    if (n && n.px <= tolCity()) return { right: false, flash: n.city.id, text: `That's ${n.city.name}.` };
     const d = km([lng, lat], [target.lng, target.lat]);
     const brg = (Math.atan2(target.lng - lng, target.lat - lat) * 180) / Math.PI;
     const dir = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(((brg + 360) % 360) / 45) % 8];
@@ -179,12 +187,12 @@ function evaluate(item: Item, lng: number, lat: number): Verdict {
   }
   if (item.type === "province") {
     const r = pickRegion(data, lng, lat, country!);
-    if (r) return { right: item.ids.includes(r.id), flash: r.id, text: `That's ${r.name}.` };
-    const p = pick(data, lng, lat, z, 7);
-    return { right: false, text: p.land ? "That's outside the map's reach." : p.cands[0] ? `That's ${p.cands[0].name}.` : "Nothing but open water." };
+    if (r && deckSet.has(r.id)) return { right: item.ids.includes(r.id), flash: r.id, text: `That's ${r.name}.` };
+    return { right: false, text: r ? `${r.name} isn't one of these.` : "Nothing but open water out there." };
   }
-  const p = pick(data, lng, lat, z, coarse ? 13 : 7), top = p.cands[0];
-  return { right: p.cands.some((c) => item.ids.includes(c.id)), flash: top?.id, text: p.land ? "That's dry land." : top ? `That's ${top.name}.` : "Nothing but open water." };
+  const p = pick(data, lng, lat, z, coarse ? 13 : 7), cands = p.cands.filter((c) => deckSet.has(c.id)), top = cands[0];
+  const dry = p.land || p.cands.some((c) => c.kind === "lake" || c.kind === "reservoir" || c.kind === "river");
+  return { right: cands.some((c) => item.ids.includes(c.id)), flash: top?.id, text: top ? `That's ${top.name}.` : dry ? "That's dry land." : "Nothing to find in these waters." };
 }
 
 function onClick(e: maplibregl.MapMouseEvent) {
@@ -193,12 +201,14 @@ function onClick(e: maplibregl.MapMouseEvent) {
   const item = run.cur;
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
+  if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
   if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y);
 }
 
 function onCorrect(item: Item, x: number, y: number) {
   const r = run!; r.locked = true;
-  chart.setSt(item.ids, "ok"); addLabel(item);
+  ungray(); chart.setOk(item.ids, OK_COLORS[r.done % OK_COLORS.length]); addLabel(item);
+  coinBurst(x, y);
   r.done++; r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
   if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); r.total++; r.done--; r.done++; }
   sound.good(r.streak - 1); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
@@ -210,7 +220,10 @@ function onCorrect(item: Item, x: number, y: number) {
 function onWrong(_item: Item, v: Verdict, x: number, y: number) {
   const r = run!, item = _item;
   r.misses++; r.curMiss++; r.streak = 0; r.missed.add(item.label); $("combo").hidden = true;
-  if (v.flash) { const id = v.flash, prev = chart.getSt(id); chart.setSt([id], "bad"); setTimeout(() => chart.setSt([id], prev === "ok" ? "ok" : null), 900); }
+  if (v.flash && chart.getSt(v.flash) !== "ok") {
+    const id = v.flash; gone.add(id); chart.setSt([id], "bad");
+    setTimeout(() => { if (gone.has(id)) chart.setSt([id], "gone"); }, 650);
+  }
   stampX(x, y); sound.bad(); navigator.vibrate?.(60);
   const rb = promptEl.querySelector(".ribbon")!; rb.classList.remove("shake"); void (rb as HTMLElement).offsetWidth; rb.classList.add("shake");
   toast("bad", v.head || sample(["Arr, not quite!", "Blimey!", "Shiver me timbers!", "Avast!", "Wrong tack!"]), v.text);
@@ -273,7 +286,7 @@ function endRunUi() {
 }
 function backToAtlas() {
   endRunUi(); run = null;
-  chart.clearSt(); clearLabels(); chart.setBorders(true); chart.setDeck([]); chart.showRegions(null);
+  chart.clearSt(); clearLabels(); chart.setBorders(true); chart.setDeck([]); chart.setActive(false); chart.showOceanLines(false); chart.showRegions(null); gone = new Set();
   hud.hidden = true; promptEl.hidden = true; actions.hidden = true;
   atlas.classList.remove("away"); app.classList.remove("playing");
   refreshBest(); showWorld();
@@ -287,8 +300,8 @@ function onMove(e: maplibregl.MapMouseEvent) {
   requestAnimationFrame(() => {
     moveQueued = false; if (!lastMove || !run || run.over || !run.cur) return;
     const { lng, lat } = lastMove.lngLat;
-    if (run.cur.type === "province") { setHover(pickRegion(data, lng, lat, run.deck.region!)?.id ?? null); return; }
-    setHover(pick(data, lng, lat, map.getZoom(), 7).cands[0]?.id ?? null);
+    if (run.cur.type === "province") { const r = pickRegion(data, lng, lat, run.deck.region!); setHover(r && deckSet.has(r.id) ? r.id : null); return; }
+    setHover(pick(data, lng, lat, map.getZoom(), 7).cands.find((c) => deckSet.has(c.id))?.id ?? null);
   });
 }
 function setHover(id: string | null) {
@@ -326,6 +339,17 @@ function stampX(x: number, y: number) {
 function ripple(x: number, y: number) {
   for (const c of ["", "r2", "r3"]) { const d = document.createElement("div"); d.className = "ripple " + c; d.style.left = x + "px"; d.style.top = y + "px"; $("fx").append(d); setTimeout(() => d.remove(), 1500); }
 }
+function coinBurst(x: number, y: number) {
+  for (let i = 0; i < 16; i++) {
+    const c = document.createElement("div"); c.className = "coin"; c.style.left = x + "px"; c.style.top = y + "px"; $("fx").append(c);
+    const a = Math.random() * Math.PI * 2, v = 50 + Math.random() * 110, dx = Math.cos(a) * v, dy = Math.sin(a) * v - 70;
+    c.animate([
+      { transform: "translate(-50%,-50%) scale(.6) rotateY(0)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotateY(360deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + 150}px)) scale(.8) rotateY(720deg)`, opacity: 0 },
+    ], { duration: 900 + Math.random() * 500, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" }).onfinish = () => c.remove();
+  }
+}
 function coins() {
   const W = innerWidth, H = innerHeight;
   for (let i = 0; i < 80; i++) {
@@ -339,6 +363,7 @@ function coins() {
 function wireUi() {
   $("btnBack").innerHTML = icons.back; $("btnSound").innerHTML = sound.muted ? icons.mute : icons.sound;
   (document.querySelector("#btnHint .ico") as HTMLElement).innerHTML = icons.spy;
+  addEventListener("pointerdown", () => primeAudio(), { once: true });
   $("btnBack").onclick = backToAtlas;
   $("btnSound").onclick = () => { $("btnSound").innerHTML = sound.toggle() ? icons.mute : icons.sound; };
   $("btnHint").onclick = () => hint(false);

@@ -8,19 +8,26 @@ function ac(): AudioContext | null {
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
+let master: GainNode | null = null;
+function out(c: AudioContext): AudioNode {
+  if (!master) { const comp = c.createDynamicsCompressor(); master = c.createGain(); master.gain.value = 2.4; master.connect(comp).connect(c.destination); }
+  return master;
+}
+/** call from the first user gesture so the browser lets sounds play */
+export function primeAudio() { const c = ac(); if (c) out(c); }
 function tone(freq: number, t0: number, dur: number, type: OscillatorType, gain: number, c: AudioContext, glideTo?: number) {
   const o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t0 + dur);
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+  o.connect(g).connect(out(c)); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 function noise(t0: number, dur: number, gain: number, c: AudioContext, freq = 500) {
   const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
   const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   s.buffer = buf; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = gain;
-  s.connect(f).connect(g).connect(c.destination); s.start(t0);
+  s.connect(f).connect(g).connect(out(c)); s.start(t0);
 }
 
 export const sound = {

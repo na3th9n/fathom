@@ -37,6 +37,14 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   fetch script) and add the country to `fetch-sources.mjs`.
 - Chart colors live in `PAL` in `chart.ts`; keep the parchment/ink palette so it stays on-theme.
 
+## Play-feel rules (user requests)
+- Only the current deck's items are hoverable/clickable (`deckSet` in main.ts); everything else is grayed (`chart.setActive`).
+- A wrong tap flashes red, then stays gray (`gone`) until the next correct answer; re-tapping a gray item costs nothing.
+- Each correct answer gets the next colour in `OK_COLORS` (feature-state `col`) plus a small gold-coin burst.
+- Five Oceans draws faint dashed boundary lines (`src/oceans.ts`, mirror of `OCEANS` in build-data.mjs). The ocean
+  tiling is crude rectangles — a better shape-following split would be a good improvement.
+- Audio is primed on the first pointerdown and routed through a master gain + compressor.
+
 ## Gotchas
 - MapLibre worker must be loaded via `?url` import + `setWorkerUrl` (see top of `chart.ts`); `optimizeDeps.exclude` in vite config.
 - Zoom `interpolate` must be top-level in MapLibre expressions (river width).
