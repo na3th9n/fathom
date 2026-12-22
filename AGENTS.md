@@ -45,6 +45,27 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   tiling is crude rectangles — a better shape-following split would be a good improvement.
 - Audio is primed on the first pointerdown and routed through a master gain + compressor.
 
+## Legend, wrong-tap arrow, coins, streaks
+- `#legend` (index.html, `renderLegend` in main.ts): top half = charted (coloured dot per answer), bottom half = still to find
+  (alphabetical, current prompt highlighted). `--leg-h` CSS var positions the Spyglass button and the map padding.
+- Wrong tap: `showAim` draws an arrow toward the nearest point of the target and "N km" (`distToItem` in hit.ts).
+- Coins are an SVG `<symbol id="coinFace">` in index.html, spun with CSS `scaleX`. `coinBurst` (every hit; bigger at streak ≥3),
+  `coinStorm` (full-screen shower at streak 5, 10, … and a huge one on finishing). Sounds: `good(streak)` climbs a pentatonic
+  ladder, `streak(3|5)` arpeggios, `jackpot()` on finish (audio.ts).
+
+## TODO (not started): feedback button → GitHub issue → label-gated PR
+Goal: friends can report problems from inside the game and a maintainer can turn an issue into a draft PR.
+1. **Feedback button + form** in the UI ("Report a problem"). Send: message, deck id, mode, current prompt, app version,
+   user agent, viewport. No account required for the reporter.
+2. **`api/feedback.ts` Vercel serverless function** that creates a GitHub issue in `na3th9n/fathom` using a fine-grained token
+   (Issues: read/write on this repo only) stored in a Vercel env var such as `GITHUB_FEEDBACK_TOKEN`. Never ship the token to the
+   browser. Add a honeypot field, a length limit and per-IP rate limiting; label issues `feedback`.
+3. **GitHub Action** (`anthropics/claude-code-action`) that runs only when a maintainer adds a label such as `fix-it` to an issue
+   (never automatically: feedback text is untrusted input). It reads AGENTS.md, opens a PR, and never merges. Needs the
+   `ANTHROPIC_API_KEY` repo secret (this costs money per run — set a spend cap in the Anthropic console). Vercel preview
+   deployments let the owner try the PR before merging.
+Owner steps required: create the GitHub token, add it in Vercel, add the Anthropic key as a GitHub secret.
+
 ## Gotchas
 - MapLibre worker must be loaded via `?url` import + `setWorkerUrl` (see top of `chart.ts`); `optimizeDeps.exclude` in vite config.
 - Zoom `interpolate` must be top-level in MapLibre expressions (river width).

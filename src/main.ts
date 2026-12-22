@@ -2,7 +2,7 @@ import "./style.css";
 import * as maplibregl from "maplibre-gl";
 import { loadData, labelPoint, type Data, type Deck, type Item } from "./data";
 import { createChart, OK_COLORS, type Chart } from "./chart";
-import { pick, pickRegion, nearestCity, km } from "./hit";
+import { pick, pickRegion, nearestCity, km, distToItem } from "./hit";
 import { sound, primeAudio } from "./audio";
 import { compassRose, ship, serpent, icons, xMark } from "./art";
 import { drawThumb } from "./thumbs";
@@ -117,7 +117,7 @@ function startRun(deck: Deck) {
   const seq = buildSequence(deck);
   run = { deck, mode, queue: seq, total: seq.length, done: 0, misses: 0, hints: 0, lives: 3, t0: 0, ms: 0, streak: 0, bestStreak: 0, cur: null, curMiss: 0, missed: new Set(), requeued: new Set(), over: false, locked: true, hinted: false, first: seq.length };
   chart.clearSt(); clearLabels(); hoverId = null;
-  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set();
+  deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map();
   chart.setDeck([...deckSet]);
   chart.setActive(true);
   chart.showOceanLines(deck.id === "five-oceans");
@@ -129,12 +129,14 @@ function startRun(deck: Deck) {
   const lives = $("lives"); lives.hidden = mode !== "master"; lives.innerHTML = Array.from({ length: 3 }, () => icons.heart).join("");
   $("clock").textContent = "0:00.0"; $("combo").hidden = true;
   const wide = innerWidth > 820;
-  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: 100, left: 50, right: wide ? 60 : 30 }, duration: 1500, maxZoom: 9 });
+  legend.hidden = false; legend.classList.toggle("collapsed", !wide); renderLegend();
+  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: legend.offsetHeight + 40, left: 50, right: wide ? 60 : 30 }, duration: 1500, maxZoom: 9 });
   clearInterval(clockTimer);
   clockTimer = window.setInterval(() => { if (run && run.t0 && !run.over) { run.ms = performance.now() - run.t0; $("clock").textContent = fmtTime(run.ms); } }, 100);
   updateProgress(); nextItem(true);
 }
 
+let found = new Map<string, { text: string; col: string }>();
 let deckSet = new Set<string>();
 let gone = new Set<string>();
 const idsOf = (it: Item): string[] => (it.pair ? [...it.ids, ...it.pair.ids] : it.ids);
@@ -164,8 +166,22 @@ function nextItem(first = false) {
   setTimeout(() => { if (run) run.locked = false; }, first ? 900 : 0);
 }
 
+const legend = document.getElementById("legend")!;
+function renderLegend() {
+  if (!run) return;
+  const left = new Map<string, Item>();
+  for (const it of [...(run.cur ? [run.cur] : []), ...run.queue]) if (!found.has(it.label) && !left.has(it.label)) left.set(it.label, it);
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("legFound").innerHTML = [...found.values()].map((f) => `<span style="--c:${f.col}">${esc(f.text)}</span>`).join("") || `<em style="opacity:.55;font-size:13px">Nothing charted yet…</em>`;
+  const names = [...left.values()].sort((a, b) => a.label.localeCompare(b.label));
+  $("legLeft").innerHTML = names.map((it) => `<span${run!.cur && it.label === run!.cur.label ? ' class="cur"' : ""}>${esc(it.label)}</span>`).join("");
+  $("legendCount").textContent = `${found.size} of ${found.size + left.size} charted`;
+  document.documentElement.style.setProperty("--leg-h", legend.hidden ? "0px" : legend.offsetHeight + "px");
+}
+
 function updateProgress() {
   if (!run) return;
+  renderLegend();
   const pct = (run.done / run.total) * 100;
   $("progBar").style.width = `${pct}%`; $("progText").textContent = `${run.done} of ${run.total}`;
 }
@@ -202,29 +218,30 @@ function onClick(e: maplibregl.MapMouseEvent) {
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
   if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
-  if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y);
+  if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y, e.lngLat);
 }
 
 function onCorrect(item: Item, x: number, y: number) {
   const r = run!; r.locked = true;
-  ungray(); chart.setOk(item.ids, OK_COLORS[r.done % OK_COLORS.length]); addLabel(item);
-  coinBurst(x, y);
+  const col = OK_COLORS[r.done % OK_COLORS.length];
+  ungray(); chart.setOk(item.ids, col); addLabel(item);
+  if (!found.has(item.label)) found.set(item.label, { text: item.reveal ?? item.label, col });
   r.done++; r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
   if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); r.total++; r.done--; r.done++; }
-  sound.good(r.streak - 1); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
+  sound.good(r.streak - 1); celebrate(x, y, r.streak); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
   const combo = $("combo"); if (r.streak >= 3) { combo.hidden = false; combo.textContent = `${r.streak} in a row!`; combo.style.animation = "none"; void combo.offsetWidth; combo.style.animation = ""; } else combo.hidden = true;
   updateProgress();
   setTimeout(() => { if (!run || run.over) return; if (!r.queue.length) finish(true); else nextItem(); }, 750);
 }
 
-function onWrong(_item: Item, v: Verdict, x: number, y: number) {
+function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: number; lat: number }) {
   const r = run!, item = _item;
   r.misses++; r.curMiss++; r.streak = 0; r.missed.add(item.label); $("combo").hidden = true;
   if (v.flash && chart.getSt(v.flash) !== "ok") {
     const id = v.flash; gone.add(id); chart.setSt([id], "bad");
     setTimeout(() => { if (gone.has(id)) chart.setSt([id], "gone"); }, 650);
   }
-  stampX(x, y); sound.bad(); navigator.vibrate?.(60);
+  stampX(x, y); showAim(item, x, y, ll); sound.bad(); navigator.vibrate?.(60);
   const rb = promptEl.querySelector(".ribbon")!; rb.classList.remove("shake"); void (rb as HTMLElement).offsetWidth; rb.classList.add("shake");
   toast("bad", v.head || sample(["Arr, not quite!", "Blimey!", "Shiver me timbers!", "Avast!", "Wrong tack!"]), v.text);
   if (r.mode === "master") {
@@ -254,7 +271,7 @@ function finish(win: boolean) {
   if (!run || run.over) return;
   const r = run; r.over = true; r.locked = true; clearInterval(clockTimer);
   if (!r.t0) r.t0 = performance.now(); r.ms = performance.now() - r.t0;
-  chart.setBorders(true);
+  chart.setBorders(true); legend.hidden = true; document.documentElement.style.setProperty("--leg-h", "0px");
   const base = r.first, acc = base / (base + r.misses + r.hints);
   const rank = !win ? "Landlubber" : acc >= 0.97 ? "Admiral of the Seven Seas" : acc >= 0.88 ? "Captain" : acc >= 0.75 ? "First Mate" : acc >= 0.55 ? "Deckhand" : "Landlubber";
   let record = false;
@@ -262,7 +279,7 @@ function finish(win: boolean) {
   if (win) {
     const b = getBest(r.deck, r.mode);
     if (!b || score < b.score) { record = true; localStorage.setItem(bestKey(r.deck, r.mode), JSON.stringify({ score, ms: r.ms, misses: r.misses, rank } satisfies Best)); }
-    sound.win(); coins();
+    sound.win(); sound.jackpot(); coins();
   } else sound.lose();
   const missedList = [...r.missed];
   setTimeout(() => {
@@ -285,7 +302,7 @@ function endRunUi() {
   clearInterval(clockTimer); setHover(null);
 }
 function backToAtlas() {
-  endRunUi(); run = null;
+  endRunUi(); run = null; legend.hidden = true; document.documentElement.style.setProperty("--leg-h", "0px");
   chart.clearSt(); clearLabels(); chart.setBorders(true); chart.setDeck([]); chart.setActive(false); chart.showOceanLines(false); chart.showRegions(null); gone = new Set();
   hud.hidden = true; promptEl.hidden = true; actions.hidden = true;
   atlas.classList.remove("away"); app.classList.remove("playing");
@@ -339,24 +356,59 @@ function stampX(x: number, y: number) {
 function ripple(x: number, y: number) {
   for (const c of ["", "r2", "r3"]) { const d = document.createElement("div"); d.className = "ripple " + c; d.style.left = x + "px"; d.style.top = y + "px"; $("fx").append(d); setTimeout(() => d.remove(), 1500); }
 }
-function coinBurst(x: number, y: number) {
-  for (let i = 0; i < 16; i++) {
-    const c = document.createElement("div"); c.className = "coin"; c.style.left = x + "px"; c.style.top = y + "px"; $("fx").append(c);
-    const a = Math.random() * Math.PI * 2, v = 50 + Math.random() * 110, dx = Math.cos(a) * v, dy = Math.sin(a) * v - 70;
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+function makeCoin(size: number, shade: boolean): HTMLElement {
+  const c = document.createElement("div"); c.className = "coin" + (shade ? " shade" : ""); c.style.width = c.style.height = size + "px";
+  c.style.setProperty("--fl", rnd(0.45, 0.95).toFixed(2) + "s"); c.style.setProperty("--fd", (-rnd(0, 1)).toFixed(2) + "s");
+  c.innerHTML = '<svg viewBox="0 0 64 64"><use href="#coinFace"/></svg>'; $("fx").append(c); return c;
+}
+/** coins fly out of a point */
+function coinBurst(x: number, y: number, n: number, min: number, max: number) {
+  for (let i = 0; i < n; i++) {
+    const size = rnd(min, max), c = makeCoin(size, true), h = size / 2;
+    const a = rnd(0, Math.PI * 2), v = rnd(70, 190), dx = Math.cos(a) * v, dy = Math.sin(a) * v - rnd(60, 130);
     c.animate([
-      { transform: "translate(-50%,-50%) scale(.6) rotateY(0)", opacity: 1 },
-      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotateY(360deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + 150}px)) scale(.8) rotateY(720deg)`, opacity: 0 },
-    ], { duration: 900 + Math.random() * 500, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" }).onfinish = () => c.remove();
+      { transform: `translate(${x - h}px, ${y - h}px) scale(.4)`, opacity: 1 },
+      { transform: `translate(${x - h + dx}px, ${y - h + dy}px) scale(1)`, opacity: 1, offset: 0.4 },
+      { transform: `translate(${x - h + dx * 1.2}px, ${y - h + dy + 220}px) scale(.85)`, opacity: 0 },
+    ], { duration: rnd(1000, 1700), easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" }).onfinish = () => c.remove();
   }
 }
-function coins() {
+/** a downpour of big coins over the whole screen */
+function coinStorm(n: number, min: number, max: number, spread = 1800) {
   const W = innerWidth, H = innerHeight;
-  for (let i = 0; i < 80; i++) {
-    const c = document.createElement("div"); c.className = "coin"; c.style.left = Math.random() * W + "px"; c.style.top = "-20px"; $("fx").append(c);
-    const dx = (Math.random() - 0.5) * 220, dur = 1800 + Math.random() * 1800;
-    c.animate([{ transform: "translate(0,0) rotateY(0)" }, { transform: `translate(${dx}px,${H + 60}px) rotateY(${720 + Math.random() * 720}deg)` }], { duration: dur, delay: Math.random() * 700, easing: "cubic-bezier(.3,.1,.6,1)", fill: "forwards" }).onfinish = () => c.remove();
+  const f = document.createElement("div"); f.className = "gold-flash"; $("fx").append(f); setTimeout(() => f.remove(), 1200);
+  for (let i = 0; i < n; i++) {
+    const size = rnd(min, max), c = makeCoin(size, false), x = rnd(-size / 2, W - size / 2), drift = rnd(-120, 120), rot = rnd(-25, 25);
+    c.animate([
+      { transform: `translate(${x}px, ${-size - 20}px) rotate(${rot}deg)` },
+      { transform: `translate(${x + drift}px, ${H + 40}px) rotate(${-rot}deg)` },
+    ], { duration: rnd(1700, 3400), delay: rnd(0, spread), easing: "cubic-bezier(.35,.1,.7,.95)", fill: "both" }).onfinish = () => c.remove();
   }
+}
+function celebrate(x: number, y: number, streak: number) {
+  const big = innerWidth > 820 ? 1 : 0.7;
+  if (streak >= 5 && streak % 5 === 0) { coinBurst(x, y, 24, 40 * big, 70 * big); coinStorm(70, 60 * big, 110 * big, 1200); sound.streak(5); }
+  else if (streak >= 3) { coinBurst(x, y, 12 + Math.min(streak, 4) * 5, 34 * big, 62 * big); sound.streak(3); }
+  else coinBurst(x, y, 12, 28 * big, 46 * big);
+}
+function coins() { coinStorm(innerWidth > 820 ? 200 : 110, 70, 140, 2200); }
+
+/** wrong tap: an arrow towards the real thing and how far away it is */
+function fmtKm(k: number): string {
+  const r = k < 10 ? Math.max(1, Math.round(k)) : k < 100 ? Math.round(k / 5) * 5 : k < 1000 ? Math.round(k / 10) * 10 : Math.round(k / 50) * 50;
+  return r.toLocaleString("en-US");
+}
+function showAim(item: Item, x: number, y: number, ll: { lng: number; lat: number }) {
+  const d = distToItem(data, item.ids, ll.lng, ll.lat);
+  if (!isFinite(d.km)) return;
+  const p = map.project(d.to), ang = Math.atan2(p.y - y, p.x - x);
+  const dir = document.createElement("div"); dir.className = "aim-dir"; dir.style.left = x + "px"; dir.style.top = y + "px"; dir.style.transform = `rotate(${ang}rad)`;
+  dir.innerHTML = '<svg viewBox="0 0 92 28"><path d="M2 14H80M64 3 84 14 64 25" fill="none" stroke="#4a3220" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 14H80M64 3 84 14 64 25" fill="none" stroke="#e6b030" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const W = innerWidth, H = innerHeight, tx = Math.max(70, Math.min(W - 70, x + Math.cos(ang) * 140)), ty = Math.max(150, Math.min(H - 190, y + Math.sin(ang) * 140));
+  const lab = document.createElement("div"); lab.className = "aim-km"; lab.style.left = tx + "px"; lab.style.top = ty + "px";
+  lab.innerHTML = d.km < 1 ? "So close!" : `${fmtKm(d.km)} km<small>${d.km < 150 ? "Warm — almost!" : "that way"}</small>`;
+  $("fx").append(dir, lab); setTimeout(() => { dir.remove(); lab.remove(); }, 3400);
 }
 
 /* ───────────── ui wiring ───────────── */
@@ -364,6 +416,7 @@ function wireUi() {
   $("btnBack").innerHTML = icons.back; $("btnSound").innerHTML = sound.muted ? icons.mute : icons.sound;
   (document.querySelector("#btnHint .ico") as HTMLElement).innerHTML = icons.spy;
   addEventListener("pointerdown", () => primeAudio(), { once: true });
+  $("legendToggle").onclick = () => { const c = legend.classList.toggle("collapsed"); $("legendToggle").setAttribute("aria-expanded", String(!c)); document.documentElement.style.setProperty("--leg-h", legend.offsetHeight + "px"); };
   $("btnBack").onclick = backToAtlas;
   $("btnSound").onclick = () => { $("btnSound").innerHTML = sound.toggle() ? icons.mute : icons.sound; };
   $("btnHint").onclick = () => hint(false);

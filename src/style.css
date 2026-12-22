@@ -113,7 +113,7 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
 #progText { position: absolute; inset: 0; display: grid; place-items: center; font: 400 13px/1 var(--sc); letter-spacing: .1em; }
 #combo { margin-top: 10px; display: inline-block; font: 400 24px var(--display); color: var(--paper); background: var(--ink); padding: 0 14px 2px; border-radius: 14px; animation: pop .3s; }
 
-#actions { position: absolute; z-index: 5; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 12px; }
+#actions { position: absolute; z-index: 5; right: 24px; bottom: calc(var(--leg-h, 0px) + 30px); display: flex; gap: 12px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; font: 400 23px var(--display); letter-spacing: .03em; color: var(--paper); background: linear-gradient(180deg, #ae3226, var(--red-2)); border: 2px solid var(--ink); border-radius: 3px; padding: 6px 20px 8px; box-shadow: 3px 3px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
 .btn:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 var(--ink); }
 .btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
@@ -136,7 +136,6 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
 .ripple { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 3px solid var(--green); animation: ripple 1s ease-out forwards; }
 .ripple.r2 { animation-delay: .15s; } .ripple.r3 { animation-delay: .3s; }
 @keyframes ripple { 0% { transform: scale(.3); opacity: .9 } 100% { transform: scale(7); opacity: 0 } }
-.coin { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, var(--gold) 60%, #8a5a12); border: 1.5px solid var(--ink); will-change: transform; }
 
 /* labels on solved waters */
 .ribbon-label { font: 400 17px/1 var(--display); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); padding: 2px 9px 3px; border-radius: 2px; white-space: nowrap; box-shadow: 1px 2px 0 rgba(59,38,22,.7); animation: pop .3s; pointer-events: none; letter-spacing: .02em; }
@@ -185,10 +184,44 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
   #clock { font-size: 21px; min-width: 76px; }
   #prompt { top: 66px; } .ribbon { min-width: 240px; padding: 6px 34px 8px; }
   .progress { width: 200px; margin-top: 10px; }
-  #actions { bottom: 24px; }
+  #actions { right: 14px; bottom: calc(var(--leg-h, 0px) + 18px); }
   #toast { top: 160px; }
   .facts b { font-size: 24px; } .scroll h2 { font-size: 36px; } .scroll { padding: 20px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
 
 .ribbon-label.city { font-size: 16px; background: var(--ink); color: var(--paper); }
+
+/* coins */
+.coin { position: absolute; left: 0; top: 0; will-change: transform; pointer-events: none; }
+.coin.shade { filter: drop-shadow(0 3px 3px rgba(40, 25, 5, .45)); }
+.coin svg { width: 100%; height: 100%; display: block; animation: coinflip var(--fl, .7s) linear infinite; animation-delay: var(--fd, 0s); }
+@keyframes coinflip { 0% { transform: scaleX(1); } 25% { transform: scaleX(.14); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(-.14); } 100% { transform: scaleX(1); } }
+.gold-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(255, 224, 120, .55), rgba(255, 224, 120, 0) 70%); animation: flash 1.1s ease-out forwards; }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* chart key */
+#legend { position: absolute; z-index: 5; left: 118px; right: 24px; bottom: 18px; background: var(--paper, #f1e3bd); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 6px 18px rgba(40, 25, 5, .35), inset 0 0 0 3px rgba(255, 245, 215, .5); color: var(--ink); display: flex; flex-direction: column; }
+#legendToggle { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-family: "Pirata One", serif; font-size: 18px; letter-spacing: .03em; }
+#legendToggle b { font-family: "IM Fell English", serif; font-weight: 400; font-size: 14px; opacity: .75; }
+#legendToggle i { margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg) translateY(-3px); transition: transform .2s; }
+#legend.collapsed #legendToggle i { transform: rotate(-135deg) translateY(-3px); }
+.legend-body { display: flex; flex-direction: column; height: clamp(104px, 17vh, 190px); border-top: 1.5px dashed rgba(74, 50, 32, .5); }
+#legend.collapsed .legend-body { display: none; }
+.legend-body section { flex: 1 1 50%; min-height: 0; overflow: auto; padding: 5px 12px 6px; }
+.legend-body section + section { border-top: 1.5px solid rgba(74, 50, 32, .45); background: rgba(74, 50, 32, .05); }
+.legend-body h4 { margin: 0 0 3px; font: 700 10px "IM Fell English SC", serif; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+#legend .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+#legend .chips span { font-family: "IM Fell English", serif; font-size: 14px; line-height: 1.15; padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(74, 50, 32, .5); background: rgba(255, 250, 230, .6); white-space: nowrap; }
+#legend #legFound span { display: inline-flex; align-items: center; gap: 5px; border-color: var(--ink); }
+#legend #legFound span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c, #4d8a4a); border: 1px solid var(--ink); }
+#legend #legLeft span.cur { background: var(--gold); border-color: var(--ink); font-weight: 700; }
+@media (max-width: 820px) { #legend { left: 10px; right: 10px; bottom: 10px; } .legend-body { height: clamp(110px, 24vh, 200px); } }
+
+/* wrong-tap arrow */
+.aim-dir { position: absolute; width: 0; height: 0; z-index: 7; pointer-events: none; animation: aimIn .25s ease-out, aimOut .5s 2.8s forwards; }
+.aim-dir svg { position: absolute; left: 16px; top: -14px; width: 92px; height: 28px; overflow: visible; filter: drop-shadow(0 2px 2px rgba(40, 25, 5, .4)); }
+.aim-km { position: absolute; z-index: 7; transform: translate(-50%, -50%); pointer-events: none; padding: 3px 12px; background: var(--ink); color: #f6e9c8; border-radius: 4px; font: 700 15px "IM Fell English", serif; white-space: nowrap; box-shadow: 0 3px 8px rgba(40, 25, 5, .4); animation: aimIn .25s ease-out, aimOut .5s 2.8s forwards; }
+.aim-km small { display: block; font-weight: 400; font-size: 11px; opacity: .8; letter-spacing: .05em; }
+@keyframes aimIn { from { opacity: 0; scale: .7; } to { opacity: 1; scale: 1; } }
+@keyframes aimOut { to { opacity: 0; } }

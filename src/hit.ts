@@ -120,3 +120,30 @@ export function nearestCity(pool: City[], lng: number, lat: number, zoom: number
   if (best) best.km = km([lng, lat], [best.city.lng, best.city.lat]);
   return best;
 }
+
+/** Ground distance (km) from a click to the nearest part of an item, plus that nearest point. 0 if the click is inside it. */
+export function distToItem(d: Data, ids: string[], lng: number, lat: number): { km: number; to: [number, number] } {
+  const cosL = Math.max(Math.cos((lat * Math.PI) / 180), 0.05), K = 111.32;
+  const wrap = (v: number) => ((((v + 180) % 360) + 360) % 360) - 180;
+  let best = { km: Infinity, to: [lng, lat] as [number, number] };
+  const path = (pts: number[][]) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const ax = wrap(a[0] - lng) * cosL * K, ay = (a[1] - lat) * K;
+      const dx = wrap(b[0] - a[0]) * cosL * K, dy = (b[1] - a[1]) * K, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      const dist = Math.hypot(ax + t * dx, ay + t * dy);
+      if (dist < best.km) best = { km: dist, to: [a[0] + t * wrap(b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
+    }
+  };
+  for (const id of ids) {
+    const c = d.cityById.get(id);
+    if (c) { const k = km([lng, lat], [c.lng, c.lat]); if (k < best.km) best = { km: k, to: [c.lng, c.lat] }; continue; }
+    const w = d.byId.get(id); if (!w) continue;
+    if (w.polys) {
+      if (inWater(w, wrap(lng), lat)) return { km: 0, to: [lng, lat] };
+      for (const poly of w.polys) for (const ring of poly) path(ring);
+    } else if (w.lines) for (const l of w.lines) path(l);
+  }
+  return best;
+}

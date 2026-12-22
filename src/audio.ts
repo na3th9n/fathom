@@ -33,11 +33,26 @@ function noise(t0: number, dur: number, gain: number, c: AudioContext, freq = 50
 export const sound = {
   get muted() { return muted; },
   toggle() { muted = !muted; localStorage.setItem("fathom.muted", muted ? "1" : "0"); return muted; },
-  /** a ship's bell: two bright partials with a long tail */
+  /** a ship's bell that climbs a pentatonic ladder (2+ octaves) as the streak grows */
   good(streak = 0) {
     const c = ac(); if (!c) return; const t = c.currentTime;
-    const base = 660 * Math.pow(2, Math.min(streak, 7) / 12);
+    const pent = [0, 2, 4, 7, 9], n = Math.min(streak, 14), semis = pent[n % 5] + 12 * Math.floor(n / 5);
+    const base = 523.25 * Math.pow(2, semis / 12);
     tone(base, t, 0.7, "sine", 0.22, c); tone(base * 2.76, t, 0.35, "sine", 0.07, c); tone(base * 1.5, t + 0.09, 0.6, "sine", 0.12, c);
+    if (streak >= 2) tone(base * 2, t + 0.04, 0.4, "triangle", 0.08 + Math.min(streak, 8) * 0.01, c);
+  },
+  /** a rising run of coins: 3 in a row = short arpeggio, 5+ = long bright one */
+  streak(level: 3 | 5) {
+    const c = ac(); if (!c) return; const t = c.currentTime + 0.12;
+    const notes = level === 3 ? [0, 4, 7, 12] : [0, 4, 7, 12, 16, 19, 24];
+    notes.forEach((s, i) => { const f = 784 * Math.pow(2, s / 12); tone(f, t + i * 0.07, 0.35, "triangle", 0.14, c); tone(f * 2, t + i * 0.07, 0.2, "sine", 0.06, c); });
+    for (let i = 0; i < (level === 3 ? 3 : 7); i++) { tone(2600 + i * 220, t + 0.05 + i * 0.06, 0.12, "sine", 0.05, c); }
+  },
+  /** finish jackpot: two-octave glissando with a rain of clinks */
+  jackpot() {
+    const c = ac(); if (!c) return; const t = c.currentTime;
+    for (let i = 0; i < 16; i++) { const f = 523.25 * Math.pow(2, i / 8); tone(f, t + i * 0.07, 0.5, "triangle", 0.15, c); tone(f * 2, t + i * 0.07, 0.3, "sine", 0.06, c); }
+    for (let i = 0; i < 26; i++) tone(2200 + Math.random() * 2200, t + 0.2 + i * 0.06, 0.1, "sine", 0.05, c);
   },
   /** a dull thud on a wooden hull */
   bad() {
