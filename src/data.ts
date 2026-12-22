@@ -62,8 +62,8 @@ export function indexData(raw: { decksJson: any; landGeo: any; bordersGeo: any; 
   }
   const cities: City[] = citiesGeo.features.map((f: any) => ({ id: f.properties.id, name: f.properties.name, prov: f.properties.prov, country: f.properties.country, lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }));
   const cityById = new Map(cities.map((c) => [c.id, c]));
-  const rivers = water.filter((w) => w.kind === "river");
-  const lakes = water.filter((w) => w.kind === "lake" || w.kind === "reservoir").sort((a, b) => a.area - b.area);
+  const rivers = water.filter((w) => w.kind === "river" && w.lines);   // a few wide rivers (Amazon, Yangtze, Columbia) are polygons: they act as lakes
+  const lakes = water.filter((w) => w.kind === "lake" || w.kind === "reservoir" || (w.kind === "river" && w.polys)).sort((a, b) => a.area - b.area);
   const seas = water.filter((w) => w.polys && w.kind !== "lake" && w.kind !== "reservoir").sort((a, b) => a.area - b.area);
   const narrow = seas.filter((w) => NARROW.has(w.kind));
   return { landGeo, bordersGeo, waterGeo, regionsGeo, citiesGeo, regions, cities, cityById, landPolys, landBoxes, water, byId, rivers, lakes, seas, narrow, groups: decksJson.groups, decks: decksJson.decks };

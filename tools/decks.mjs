@@ -146,8 +146,12 @@ export const DECKS = [
 
   /* ───────── THEMED ───────── */
   {
-    id: "great-lakes", group: "themed", title: "The Great Lakes", blurb: "Five lakes, their bays and their connecting rivers.", bounds: [-93, 41, -74, 50], icon: "lake",
-    items: ["Lake Superior", "Lake Michigan", "Lake Huron", "Lake Erie", "Lake Ontario", "Georgian Bay", "Lake Saint Clair", "Saginaw Bay", "Whitefish Bay", "North Channel", "Niagara", "St. Clair", "St. Lawrence", "Lake Nipigon", "Lake Nipissing", "Lake Simcoe"],
+    id: "great-lakes", group: "themed", title: "The Five Great Lakes", blurb: "Superior, Michigan, Huron, Erie and Ontario. Just the five.", bounds: [-93, 41, -74, 50], icon: "lake",
+    items: ["Lake Superior", "Lake Michigan", "Lake Huron", "Lake Erie", "Lake Ontario"],
+  },
+  {
+    id: "great-lakes-waters", group: "themed", title: "Great Lakes Bays & Rivers", blurb: "The bays, channels, rivers and smaller lakes around the Great Lakes.", bounds: [-93, 41, -72, 50], icon: "river",
+    items: ["Georgian Bay", "Lake Saint Clair", "Saginaw Bay", "Whitefish Bay", "North Channel", "Niagara", "St. Clair", "St. Lawrence", "Lake Nipigon", "Lake Nipissing", "Lake Simcoe"],
   },
   {
     id: "rift-lakes", group: "themed", title: "The Rift Valley Lakes", blurb: "Africa is slowly splitting. These lakes mark the crack.", bounds: [20, -17, 46, 14], icon: "lake",
