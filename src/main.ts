@@ -1,6 +1,6 @@
 import "./style.css";
 import * as maplibregl from "maplibre-gl";
-import { loadData, labelPoint, type Data, type Deck, type Item } from "./data";
+import { deckHasSeas, loadData, labelPoint, type Data, type Deck, type Item } from "./data";
 import { createChart, OK_COLORS, type Chart } from "./chart";
 import { pick, pickRegion, nearestCity, km, distToItem } from "./hit";
 import { sound, primeAudio } from "./audio";
@@ -120,6 +120,7 @@ function startRun(deck: Deck) {
   deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map(); foundIds = new Set();
   chart.setDeck([...deckSet]);
   chart.setActive(true);
+  seaMaskOn = deckHasSeas(data, deck); chart.setSeaMask(seaMaskOn);
   chart.showOceanLines(deck.id === "five-oceans");
   chart.showRegions(deck.region ?? null, [...deckSet].filter((id) => data.cityById.has(id)));
   chart.setBorders(mode === "learn");
@@ -144,6 +145,7 @@ const later = (fn: () => void, ms: number) => (FAST ? queueMicrotask(fn) : void 
 let found = new Map<string, { text: string; col: string }>();
 let foundIds = new Set<string>();
 let deckSet = new Set<string>();
+let seaMaskOn = false;   // open water outside the deck is hatched, so tapping it is a free no-op
 let gone = new Set<string>();
 const idsOf = (it: Item): string[] => (it.pair ? [...it.ids, ...it.pair.ids] : it.ids);
 function ungray() { if (gone.size) chart.setSt([...gone], null); gone = new Set(); }
@@ -233,7 +235,7 @@ function evaluate(item: Item, lng: number, lat: number): Verdict {
   const offDeck = p.cands.find((c) => !deckSet.has(c.id) && (c.kind === "lake" || c.kind === "reservoir" || c.kind === "river"));
   if (!top && offDeck) return { right: false, neutral: true, text: `${offDeck.name} is hatched: not part of this voyage.` };
   const dry = p.land || p.cands.some((c) => c.kind === "lake" || c.kind === "reservoir" || c.kind === "river");
-  return { right: cands.some((c) => item.ids.includes(c.id)), flash: top?.id, text: top ? `That's ${top.name}.` : dry ? "That's dry land." : "Nothing to find in these waters." };
+  return { right: cands.some((c) => item.ids.includes(c.id)), flash: top?.id, text: top ? `That's ${top.name}.` : dry ? "That's dry land." : "Nothing to find in these waters." , neutral: !top && !dry && seaMaskOn };
 }
 
 function onClick(e: maplibregl.MapMouseEvent) {
@@ -243,7 +245,7 @@ function onClick(e: maplibregl.MapMouseEvent) {
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
   if (!v.right && v.flash && foundIds.has(v.flash)) { toast("good", "Already charted", "That one is done. Find the next."); return; }
-  if (v.neutral) { toast("bad", "Hatched waters", v.text); return; }
+  if (v.neutral) { toast("bad", "Hatched waters", seaMaskOn && !v.text.includes("is hatched") ? "Nothing charted here. Not part of this voyage." : v.text); return; }
   if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
   if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y, e.lngLat);
 }
@@ -330,7 +332,7 @@ function endRunUi() {
 }
 function backToAtlas() {
   endRunUi(); run = null; legend.hidden = true; document.documentElement.style.setProperty("--leg-h", "0px");
-  chart.clearSt(); clearLabels(); chart.setBorders(true); chart.setDeck([]); chart.setActive(false); chart.showOceanLines(false); chart.showRegions(null); gone = new Set();
+  chart.clearSt(); clearLabels(); chart.setBorders(true); chart.setDeck([]); chart.setActive(false); seaMaskOn = false; chart.setSeaMask(false); chart.showOceanLines(false); chart.showRegions(null); gone = new Set();
   hud.hidden = true; promptEl.hidden = true; actions.hidden = true;
   atlas.classList.remove("away"); app.classList.remove("playing");
   refreshBest(); showWorld();
