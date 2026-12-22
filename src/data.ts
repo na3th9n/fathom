@@ -33,6 +33,12 @@ export async function loadData(onProgress?: (p: number) => void): Promise<Data> 
   let done = 0;
   const get = async (f: string) => { const r = await fetch(base + f); const j = await r.json(); onProgress?.(++done / 6); return j; };
   const [decksJson, landGeo, bordersGeo, waterGeo, regionsGeo, citiesGeo] = await Promise.all([get("decks.json"), get("land.json"), get("borders.json"), get("water.json"), get("regions.json"), get("cities.json")]);
+  return indexData({ decksJson, landGeo, bordersGeo, waterGeo, regionsGeo, citiesGeo });
+}
+
+/** Builds the lookup structures from the raw JSON files (pure, so tests can call it without a browser). */
+export function indexData(raw: { decksJson: any; landGeo: any; bordersGeo: any; waterGeo: any; regionsGeo: any; citiesGeo: any }): Data {
+  const { decksJson, landGeo, bordersGeo, waterGeo, regionsGeo, citiesGeo } = raw;
 
   const landPolys: number[][][][] = landGeo.geometry.coordinates;
   const landBoxes = landPolys.map((p) => boxOf(p[0]));

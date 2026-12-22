@@ -45,9 +45,17 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   tiling is crude rectangles — a better shape-following split would be a good improvement.
 - Audio is primed on the first pointerdown and routed through a master gain + compressor.
 
+## Tests
+- `npm test` (vitest, `tests/data.test.ts`): every deck item resolves to real data, Five Oceans has exactly 5, Japan 47 / China 31,
+  hit-testing and km-distance sanity. Run after any change to `tools/` or `src/hit.ts`/`src/data.ts`.
+- `tests/smoke-browser.js`: paste into the console of `npm run dev` to play a whole deck with misses; asserts the progress
+  total never changes (regression for the "1 of 6" bug — requeued misses must not bump `total`) and returns "PASS".
+- Always check phone width too (resize to 375x812): top bar, ribbon, toast, collapsed legend bar, Spyglass above it.
+
 ## Legend, wrong-tap arrow, coins, streaks
-- `#legend` (index.html, `renderLegend` in main.ts): top half = charted (coloured dot per answer), bottom half = still to find
-  (alphabetical, current prompt highlighted). `--leg-h` CSS var positions the Spyglass button and the map padding.
+- `#legend` (index.html, `renderLegend` in main.ts) sits bottom-right on desktop; drag its top-left grip to resize (size saved in
+  localStorage `fathom.legend`); on phones it is a bottom bar. Top half = charted (coloured dot per answer), bottom half = still to find
+  (alphabetical, current prompt highlighted). `--leg-h` only positions the Spyglass button on phones; on desktop Spyglass stays bottom-centre.
 - Wrong tap: `showAim` draws an arrow toward the nearest point of the target and "N km" (`distToItem` in hit.ts).
 - Coins are an SVG `<symbol id="coinFace">` in index.html, spun with CSS `scaleX`. `coinBurst` (every hit; bigger at streak ≥3),
   `coinStorm` (full-screen shower at streak 5, 10, … and a huge one on finishing). Sounds: `good(streak)` climbs a pentatonic

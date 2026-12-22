@@ -113,7 +113,7 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
 #progText { position: absolute; inset: 0; display: grid; place-items: center; font: 400 13px/1 var(--sc); letter-spacing: .1em; }
 #combo { margin-top: 10px; display: inline-block; font: 400 24px var(--display); color: var(--paper); background: var(--ink); padding: 0 14px 2px; border-radius: 14px; animation: pop .3s; }
 
-#actions { position: absolute; z-index: 5; right: 24px; bottom: calc(var(--leg-h, 0px) + 30px); display: flex; gap: 12px; }
+#actions { position: absolute; z-index: 5; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 12px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; font: 400 23px var(--display); letter-spacing: .03em; color: var(--paper); background: linear-gradient(180deg, #ae3226, var(--red-2)); border: 2px solid var(--ink); border-radius: 3px; padding: 6px 20px 8px; box-shadow: 3px 3px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
 .btn:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 var(--ink); }
 .btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
@@ -180,12 +180,12 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
   h1 { font-size: 48px; } .title-block { padding-top: 0; }
   #hud { top: 14px; left: 14px; right: 14px; gap: 8px; }
   .tool { width: 40px; height: 40px; }
-  #runMeta b { font-size: 18px; } #runMeta span { font-size: 11px; }
+  #runMeta { display: none; } #stats { margin-left: auto; }
   #clock { font-size: 21px; min-width: 76px; }
   #prompt { top: 66px; } .ribbon { min-width: 240px; padding: 6px 34px 8px; }
   .progress { width: 200px; margin-top: 10px; }
-  #actions { right: 14px; bottom: calc(var(--leg-h, 0px) + 18px); }
-  #toast { top: 160px; }
+  #actions { bottom: calc(var(--leg-h, 0px) + 18px); }
+  #toast { top: 172px; max-width: calc(100% - 28px); padding: 6px 14px; } #toast b { font-size: 19px; } #toast span { font-size: 14px; }
   .facts b { font-size: 24px; } .scroll h2 { font-size: 36px; } .scroll { padding: 20px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
@@ -200,23 +200,33 @@ h1 { font-size: 64px; line-height: 1; color: var(--ink); text-shadow: 2px 2px 0 
 .gold-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(255, 224, 120, .55), rgba(255, 224, 120, 0) 70%); animation: flash 1.1s ease-out forwards; }
 @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 
-/* chart key */
-#legend { position: absolute; z-index: 5; left: 118px; right: 24px; bottom: 18px; background: var(--paper, #f1e3bd); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 6px 18px rgba(40, 25, 5, .35), inset 0 0 0 3px rgba(255, 245, 215, .5); color: var(--ink); display: flex; flex-direction: column; }
-#legendToggle { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-family: "Pirata One", serif; font-size: 18px; letter-spacing: .03em; }
+/* chart key: bottom-right, tall, drag the top-left corner to resize */
+#legend { position: absolute; z-index: 5; right: 20px; bottom: 20px; width: var(--lw, 300px); height: var(--lh, 52vh); background: var(--paper, #f1e3bd); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 6px 18px rgba(40, 25, 5, .35), inset 0 0 0 3px rgba(255, 245, 215, .5); color: var(--ink); display: flex; flex-direction: column; }
+#legend.collapsed { height: auto; }
+#legend[hidden] { display: none; }
+#legendToggle { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 28px; font-family: "Pirata One", serif; font-size: 19px; letter-spacing: .03em; }
 #legendToggle b { font-family: "IM Fell English", serif; font-weight: 400; font-size: 14px; opacity: .75; }
 #legendToggle i { margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg) translateY(-3px); transition: transform .2s; }
 #legend.collapsed #legendToggle i { transform: rotate(-135deg) translateY(-3px); }
-.legend-body { display: flex; flex-direction: column; height: clamp(104px, 17vh, 190px); border-top: 1.5px dashed rgba(74, 50, 32, .5); }
-#legend.collapsed .legend-body { display: none; }
-.legend-body section { flex: 1 1 50%; min-height: 0; overflow: auto; padding: 5px 12px 6px; }
+#legendGrip { position: absolute; left: 0; top: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; z-index: 2; border-radius: 6px 0 12px 0;
+  background: linear-gradient(135deg, transparent 0 28%, var(--ink) 28% 34%, transparent 34% 48%, var(--ink) 48% 54%, transparent 54% 68%, var(--ink) 68% 74%, transparent 74%); opacity: .55; }
+#legendGrip:hover { opacity: .95; }
+.legend-body { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1.5px dashed rgba(74, 50, 32, .5); }
+#legend.collapsed .legend-body, #legend.collapsed #legendGrip { display: none; }
+.legend-body section { flex: 1 1 50%; min-height: 0; overflow: auto; padding: 6px 14px 8px; }
 .legend-body section + section { border-top: 1.5px solid rgba(74, 50, 32, .45); background: rgba(74, 50, 32, .05); }
-.legend-body h4 { margin: 0 0 3px; font: 700 10px "IM Fell English SC", serif; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.legend-body h4 { margin: 0 0 4px; font: 700 10px "IM Fell English SC", serif; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
 #legend .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 #legend .chips span { font-family: "IM Fell English", serif; font-size: 14px; line-height: 1.15; padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(74, 50, 32, .5); background: rgba(255, 250, 230, .6); white-space: nowrap; }
 #legend #legFound span { display: inline-flex; align-items: center; gap: 5px; border-color: var(--ink); }
 #legend #legFound span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c, #4d8a4a); border: 1px solid var(--ink); }
 #legend #legLeft span.cur { background: var(--gold); border-color: var(--ink); font-weight: 700; }
-@media (max-width: 820px) { #legend { left: 10px; right: 10px; bottom: 10px; } .legend-body { height: clamp(110px, 24vh, 200px); } }
+@media (max-width: 820px) {
+  #legend { left: 10px; right: 10px; bottom: 10px; width: auto; height: 38vh; }
+  #legend.collapsed { height: auto; }
+  #legendGrip { display: none; }
+  #legendToggle { padding-left: 14px; }
+}
 
 /* wrong-tap arrow */
 .aim-dir { position: absolute; width: 0; height: 0; z-index: 7; pointer-events: none; animation: aimIn .25s ease-out, aimOut .5s 2.8s forwards; }

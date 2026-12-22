@@ -41,6 +41,14 @@ export const sound = {
     tone(base, t, 0.7, "sine", 0.22, c); tone(base * 2.76, t, 0.35, "sine", 0.07, c); tone(base * 1.5, t + 0.09, 0.6, "sine", 0.12, c);
     if (streak >= 2) tone(base * 2, t + 0.04, 0.4, "triangle", 0.08 + Math.min(streak, 8) * 0.01, c);
   },
+  /** coins clinking: n bright metallic pings, higher when n is larger */
+  coin(n = 4) {
+    const c = ac(); if (!c) return; const t = c.currentTime;
+    for (let i = 0; i < n; i++) {
+      const f = 1900 + Math.random() * 1800 + Math.min(n, 30) * 40, at = t + i * (n > 12 ? 0.035 : 0.055) + Math.random() * 0.02;
+      tone(f, at, 0.16, "triangle", 0.07, c); tone(f * 1.51, at, 0.1, "sine", 0.05, c); noise(at, 0.03, 0.04, c, 6000);
+    }
+  },
   /** a rising run of coins: 3 in a row = short arpeggio, 5+ = long bright one */
   streak(level: 3 | 5) {
     const c = ac(); if (!c) return; const t = c.currentTime + 0.12;

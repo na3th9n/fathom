@@ -130,7 +130,7 @@ function startRun(deck: Deck) {
   $("clock").textContent = "0:00.0"; $("combo").hidden = true;
   const wide = innerWidth > 820;
   legend.hidden = false; legend.classList.toggle("collapsed", !wide); renderLegend();
-  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: legend.offsetHeight + 40, left: 50, right: wide ? 60 : 30 }, duration: 1500, maxZoom: 9 });
+  map.fitBounds([[deck.bounds[0], deck.bounds[1]], [deck.bounds[2], deck.bounds[3]]], { padding: { top: 190, bottom: wide ? 100 : legend.offsetHeight + 40, left: 50, right: wide ? legend.offsetWidth + 50 : 30 }, duration: 1500, maxZoom: 9 });
   clearInterval(clockTimer);
   clockTimer = window.setInterval(() => { if (run && run.t0 && !run.over) { run.ms = performance.now() - run.t0; $("clock").textContent = fmtTime(run.ms); } }, 100);
   updateProgress(); nextItem(true);
@@ -167,6 +167,23 @@ function nextItem(first = false) {
 }
 
 const legend = document.getElementById("legend")!;
+const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+function applyLegendSize(w?: number, h?: number) {
+  const saved = JSON.parse(localStorage.getItem("fathom.legend") || "null") || {};
+  const W = clampN(w ?? saved.w ?? 300, 230, Math.min(620, innerWidth * 0.55)), H = clampN(h ?? saved.h ?? innerHeight * 0.52, 190, innerHeight - 200);
+  legend.style.setProperty("--lw", W + "px"); legend.style.setProperty("--lh", H + "px"); return { w: W, h: H };
+}
+function wireLegendResize() {
+  const grip = document.getElementById("legendGrip")!;
+  applyLegendSize();
+  grip.onpointerdown = (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY, w0 = legend.offsetWidth, h0 = legend.offsetHeight; let last = { w: w0, h: h0 };
+    grip.onpointermove = (ev) => { last = applyLegendSize(w0 + (sx - ev.clientX), h0 + (sy - ev.clientY)); };
+    grip.onpointerup = () => { grip.onpointermove = null; grip.onpointerup = null; localStorage.setItem("fathom.legend", JSON.stringify(last)); };
+  };
+  addEventListener("resize", () => applyLegendSize());
+}
 function renderLegend() {
   if (!run) return;
   const left = new Map<string, Item>();
@@ -223,11 +240,11 @@ function onClick(e: maplibregl.MapMouseEvent) {
 
 function onCorrect(item: Item, x: number, y: number) {
   const r = run!; r.locked = true;
-  const col = OK_COLORS[r.done % OK_COLORS.length];
+  const firstTime = !found.has(item.label), col = OK_COLORS[found.size % OK_COLORS.length];
   ungray(); chart.setOk(item.ids, col); addLabel(item);
-  if (!found.has(item.label)) found.set(item.label, { text: item.reveal ?? item.label, col });
-  r.done++; r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
-  if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); r.total++; r.done--; r.done++; }
+  if (firstTime) { found.set(item.label, { text: item.reveal ?? item.label, col }); r.done++; }   // progress counts distinct items only
+  r.streak++; r.bestStreak = Math.max(r.bestStreak, r.streak);
+  if (r.curMiss > 0 && !r.requeued.has(item.label)) { r.requeued.add(item.label); r.queue.push(item); }   // missed once: ask again later (practice), but it never changes the total
   sound.good(r.streak - 1); celebrate(x, y, r.streak); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
   const combo = $("combo"); if (r.streak >= 3) { combo.hidden = false; combo.textContent = `${r.streak} in a row!`; combo.style.animation = "none"; void combo.offsetWidth; combo.style.animation = ""; } else combo.hidden = true;
   updateProgress();
@@ -388,11 +405,11 @@ function coinStorm(n: number, min: number, max: number, spread = 1800) {
 }
 function celebrate(x: number, y: number, streak: number) {
   const big = innerWidth > 820 ? 1 : 0.7;
-  if (streak >= 5 && streak % 5 === 0) { coinBurst(x, y, 24, 40 * big, 70 * big); coinStorm(70, 60 * big, 110 * big, 1200); sound.streak(5); }
-  else if (streak >= 3) { coinBurst(x, y, 12 + Math.min(streak, 4) * 5, 34 * big, 62 * big); sound.streak(3); }
-  else coinBurst(x, y, 12, 28 * big, 46 * big);
+  if (streak >= 5 && streak % 5 === 0) { coinBurst(x, y, 24, 40 * big, 70 * big); coinStorm(70, 60 * big, 110 * big, 1200); sound.streak(5); sound.coin(26); }
+  else if (streak >= 3) { coinBurst(x, y, 12 + Math.min(streak, 4) * 5, 34 * big, 62 * big); sound.streak(3); sound.coin(12); }
+  else { coinBurst(x, y, 12, 28 * big, 46 * big); sound.coin(5); }
 }
-function coins() { coinStorm(innerWidth > 820 ? 200 : 110, 70, 140, 2200); }
+function coins() { sound.coin(40); coinStorm(innerWidth > 820 ? 200 : 110, 70, 140, 2200); }
 
 /** wrong tap: an arrow towards the real thing and how far away it is */
 function fmtKm(k: number): string {
@@ -416,6 +433,7 @@ function wireUi() {
   $("btnBack").innerHTML = icons.back; $("btnSound").innerHTML = sound.muted ? icons.mute : icons.sound;
   (document.querySelector("#btnHint .ico") as HTMLElement).innerHTML = icons.spy;
   addEventListener("pointerdown", () => primeAudio(), { once: true });
+  wireLegendResize();
   $("legendToggle").onclick = () => { const c = legend.classList.toggle("collapsed"); $("legendToggle").setAttribute("aria-expanded", String(!c)); document.documentElement.style.setProperty("--leg-h", legend.offsetHeight + "px"); };
   $("btnBack").onclick = backToAtlas;
   $("btnSound").onclick = () => { $("btnSound").innerHTML = sound.toggle() ? icons.mute : icons.sound; };
