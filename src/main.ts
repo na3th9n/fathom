@@ -20,7 +20,7 @@ interface Run {
 interface Best { score: number; ms: number; misses: number; rank: string }
 
 let data: Data, chart: Chart, map: maplibregl.Map;
-let mode: Mode = (localStorage.getItem("fathom2.mode") as Mode) || "learn";
+let mode: Mode = localStorage.getItem("fathom2.mode") === "master" ? "master" : "learn";
 let run: Run | null = null;
 let labels: maplibregl.Marker[] = [];
 let hoverId: string | null = null;
@@ -32,6 +32,9 @@ const fmtTime = (ms: number) => { const s = ms / 1000; return `${Math.floor(s / 
 const bestKey = (d: Deck, m: Mode) => `fathom2.best.${d.id}.${m}`;
 const getBest = (d: Deck, m: Mode): Best | null => { try { return JSON.parse(localStorage.getItem(bestKey(d, m)) || "null"); } catch { return null; } };
 const KIND_WORD: Record<string, string> = { ocean: "ocean", sea: "sea", bay: "bay", gulf: "gulf", strait: "strait", channel: "channel", sound: "sound", fjord: "fjord", lagoon: "lagoon", reef: "reef", inlet: "inlet", lake: "lake", reservoir: "reservoir", river: "river", province: "province", city: "city" };
+
+/** Escape text before it goes into innerHTML. Use it for every value that isn't fixed markup. */
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /* ───────────── boot ───────────── */
 async function boot() {
@@ -81,7 +84,7 @@ function buildAtlas() {
   for (const g of data.groups) {
     const decks = data.decks.filter((d) => d.group === g.id);
     const sec = document.createElement("section");
-    sec.innerHTML = `<div class="group-title"><h2>${g.title}</h2></div><p class="group-blurb">${g.blurb}</p>`;
+    sec.innerHTML = `<div class="group-title"><h2>${esc(g.title)}</h2></div><p class="group-blurb">${esc(g.blurb)}</p>`;
     const subs = [...new Set(decks.map((d) => d.sub))];
     for (const sub of subs) {
       if (sub) { const t = document.createElement("div"); t.className = "sub-title"; t.textContent = sub; sec.append(t); }
@@ -91,8 +94,8 @@ function buildAtlas() {
         const wide = !sub && (ds.length % 2 === 1 && i === 0);
         const card = document.createElement("button"); card.className = "card" + (wide ? " wide" : ""); card.dataset.deck = d.id;
         if (wide) card.style.gridColumn = "1 / -1";
-        card.innerHTML = `<canvas data-deck="${d.id}"></canvas><span class="count">${d.items.length}</span><span class="best" hidden></span>
-          <div class="meta"><h3>${sub ? d.title.replace(sub + " · ", "") : d.title}</h3><p>${d.blurb}</p></div><span class="ico">${icons[d.icon] || ""}</span>`;
+        card.innerHTML = `<canvas data-deck="${esc(d.id)}"></canvas><span class="count">${d.items.length}</span><span class="best" hidden></span>
+          <div class="meta"><h3>${esc(sub ? d.title.replace(sub + " · ", "") : d.title)}</h3><p>${esc(d.blurb)}</p></div><span class="ico">${icons[d.icon] || ""}</span>`;
         card.onclick = () => startRun(d);
         grid.append(card); io.observe(card.querySelector("canvas")!);
       });
@@ -156,20 +159,21 @@ function promptWords(it: Item): [string, string] {
 
 function nextItem(first = false) {
   if (!run) return;
-  const it = run.queue.shift();
+  const r = run, it = run.queue.shift();
   if (!it) { finish(true); return; }
   run.cur = it; run.curMiss = 0; run.hinted = false;
   const rb = promptEl.querySelector(".ribbon")!;
   const [kind, big] = promptWords(it);
   $("promptKind").textContent = kind; $("promptName").textContent = big;
   rb.classList.remove("pop"); void (rb as HTMLElement).offsetWidth; rb.classList.add("pop");
-  setTimeout(() => { if (run) run.locked = false; }, first ? 900 : 0);
+  setTimeout(() => { r.locked = false; }, first ? 900 : 0);
 }
 
 const legend = document.getElementById("legend")!;
 const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 function applyLegendSize(w?: number, h?: number) {
-  const saved = JSON.parse(localStorage.getItem("fathom.legend") || "null") || {};
+  let saved: { w?: number; h?: number } = {};
+  try { saved = JSON.parse(localStorage.getItem("fathom.legend") || "null") || {}; } catch { /* corrupt value: use the default size */ }
   const W = clampN(w ?? saved.w ?? 300, 230, Math.min(620, innerWidth * 0.55)), H = clampN(h ?? saved.h ?? innerHeight * 0.52, 190, innerHeight - 200);
   legend.style.setProperty("--lw", W + "px"); legend.style.setProperty("--lh", H + "px"); return { w: W, h: H };
 }
@@ -180,7 +184,7 @@ function wireLegendResize() {
     e.preventDefault(); grip.setPointerCapture(e.pointerId);
     const sx = e.clientX, sy = e.clientY, w0 = legend.offsetWidth, h0 = legend.offsetHeight; let last = { w: w0, h: h0 };
     grip.onpointermove = (ev) => { last = applyLegendSize(w0 + (sx - ev.clientX), h0 + (sy - ev.clientY)); };
-    grip.onpointerup = () => { grip.onpointermove = null; grip.onpointerup = null; localStorage.setItem("fathom.legend", JSON.stringify(last)); };
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; localStorage.setItem("fathom.legend", JSON.stringify(last)); };
   };
   addEventListener("resize", () => applyLegendSize());
 }
@@ -188,7 +192,6 @@ function renderLegend() {
   if (!run) return;
   const left = new Map<string, Item>();
   for (const it of [...(run.cur ? [run.cur] : []), ...run.queue]) if (!found.has(it.label) && !left.has(it.label)) left.set(it.label, it);
-  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   $("legFound").innerHTML = [...found.values()].map((f) => `<span style="--c:${f.col}">${esc(f.text)}</span>`).join("") || `<em style="opacity:.55;font-size:13px">Nothing charted yet…</em>`;
   const names = [...left.values()].sort((a, b) => a.label.localeCompare(b.label));
   $("legLeft").innerHTML = names.map((it) => `<span${run!.cur && it.label === run!.cur.label ? ' class="cur"' : ""}>${esc(it.label)}</span>`).join("");
@@ -239,7 +242,7 @@ function onClick(e: maplibregl.MapMouseEvent) {
 }
 
 function onCorrect(item: Item, x: number, y: number) {
-  const r = run!; r.locked = true;
+  const r = run!; r.locked = true; stopGlow?.();
   const firstTime = !found.has(item.label), col = OK_COLORS[found.size % OK_COLORS.length];
   ungray(); chart.setOk(item.ids, col); addLabel(item);
   if (firstTime) { found.set(item.label, { text: item.reveal ?? item.label, col }); r.done++; }   // progress counts distinct items only
@@ -248,7 +251,7 @@ function onCorrect(item: Item, x: number, y: number) {
   sound.good(r.streak - 1); celebrate(x, y, r.streak); ripple(x, y); toast("good", sample(["Aye!", "Spot on!", "Shipshape!", "Well charted!", "Yo ho!"]), item.label);
   const combo = $("combo"); if (r.streak >= 3) { combo.hidden = false; combo.textContent = `${r.streak} in a row!`; combo.style.animation = "none"; void combo.offsetWidth; combo.style.animation = ""; } else combo.hidden = true;
   updateProgress();
-  setTimeout(() => { if (!run || run.over) return; if (!r.queue.length) finish(true); else nextItem(); }, 750);
+  setTimeout(() => { if (run !== r || r.over) return; if (!r.queue.length) finish(true); else nextItem(); }, 750);
 }
 
 function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: number; lat: number }) {
@@ -263,24 +266,30 @@ function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: numbe
   toast("bad", v.head || sample(["Arr, not quite!", "Blimey!", "Shiver me timbers!", "Avast!", "Wrong tack!"]), v.text);
   if (r.mode === "master") {
     r.lives--; const hearts = $("lives").querySelectorAll("svg"); hearts[r.lives]?.classList.add("lost");
-    if (r.lives <= 0) { setTimeout(() => finish(false), 700); return; }
-  } else if (r.curMiss >= 2 && !r.hinted) { setTimeout(() => hint(true), 500); }
+    if (r.lives <= 0) { r.locked = true; setTimeout(() => { if (run === r) finish(false); }, 700); return; }
+  } else if (r.curMiss >= 2 && !r.hinted) { setTimeout(() => { if (run === r && r.cur === item && !r.locked) hint(true); }, 500); }
 }
 
+/** Ends the Spyglass glow, if one is running. Called before anything else changes the glowing item's state. */
+let stopGlow: (() => void) | null = null;
 function hint(auto = false) {
-  if (!run || run.over || !run.cur || run.mode !== "learn") return;
-  const item = run.cur; run.hints++; run.hinted = true; sound.hint();
+  if (!run || run.over || run.locked || !run.cur || run.mode !== "learn" || stopGlow) return;
+  const item = run.cur;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const id of item.ids) {
     const w = data.byId.get(id), c = data.cityById.get(id);
     const b = w ? w.b : c ? [c.lng - 0.8, c.lat - 0.8, c.lng + 0.8, c.lat + 0.8] : null;
     if (!b) continue; x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]);
   }
+  if (x0 > x1) return;   // nothing to point at
+  run.hints++; run.hinted = true; sound.hint();
   const span = Math.max(x1 - x0, y1 - y0);
   map.fitBounds([[x0, y0], [x1, y1]], { padding: { top: 200, bottom: 120, left: 80, right: 80 }, duration: 900, maxZoom: Math.max(map.getZoom(), span < 8 ? 5.5 : 4) });
-  const ids = item.ids; chart.setSt(ids, "hint");
-  let on = true; const blink = setInterval(() => { on = !on; chart.setSt(ids, on ? "hint" : null); }, 380);
-  setTimeout(() => { clearInterval(blink); if (chart.getSt(ids[0]) !== "ok") chart.setSt(ids, null); }, 2600);
+  const ids = item.ids, rest = found.has(item.label) ? "ok" : null;   // a requeued item goes back to its charted colour
+  chart.setSt(ids, "hint");
+  let on = true; const blink = setInterval(() => { on = !on; chart.setSt(ids, on ? "hint" : rest); }, 380);
+  const end = setTimeout(() => stopGlow?.(), 2600);
+  stopGlow = () => { clearInterval(blink); clearTimeout(end); stopGlow = null; chart.setSt(ids, rest); };
   if (auto) toast("good", "A little help…", "Watch the glow.");
 }
 
@@ -300,14 +309,15 @@ function finish(win: boolean) {
   } else sound.lose();
   const missedList = [...r.missed];
   setTimeout(() => {
+    if (run !== r) return;   // the player already left or started another run
     const el = $("results"); el.hidden = false;
     el.innerHTML = `<div class="scroll">
       <div class="kicker">${win ? (r.mode === "master" ? "Master voyage complete" : "Voyage complete") : "Ye've run aground!"}</div>
       <h2>${rank}</h2>
-      <p class="sub">${r.deck.title}${win ? "" : ` — ${r.done} of ${r.first} charted before the hull gave way`}</p>
+      <p class="sub">${esc(r.deck.title)}${win ? "" : ` — ${r.done} of ${r.first} charted before the hull gave way`}</p>
       ${record ? `<div class="record">New record!</div>` : ""}
       <div class="facts"><div><b>${fmtTime(r.ms)}</b><small>Time</small></div><div><b>${r.misses}</b><small>Wrong taps</small></div><div><b>${r.bestStreak}</b><small>Best streak</small></div></div>
-      ${missedList.length ? `<div class="missed"><h3>Waters that tripped ye</h3><div class="chips">${missedList.map((m) => `<span>${m}</span>`).join("")}</div></div>` : `<p class="sub">Not a single wrong tap. The sea bows to ye.</p>`}
+      ${missedList.length ? `<div class="missed"><h3>Waters that tripped ye</h3><div class="chips">${missedList.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div>` : `<p class="sub">Not a single wrong tap. The sea bows to ye.</p>`}
       <div class="row-btns"><button class="btn" id="rAgain">Sail again</button><button class="btn alt" id="rBack">Back to atlas</button></div></div>`;
     $("rAgain").onclick = () => { const d = r.deck; startRun(d); };
     $("rBack").onclick = backToAtlas;
@@ -316,7 +326,7 @@ function finish(win: boolean) {
 
 function endRunUi() {
   $("results").hidden = true; $("results").innerHTML = "";
-  clearInterval(clockTimer); setHover(null);
+  clearInterval(clockTimer); stopGlow?.(); setHover(null);
 }
 function backToAtlas() {
   endRunUi(); run = null; legend.hidden = true; document.documentElement.style.setProperty("--leg-h", "0px");
@@ -362,7 +372,7 @@ function clearLabels() { labels.forEach((m) => m.remove()); labels = []; }
 
 let toastT = 0;
 function toast(kind: "good" | "bad", head: string, body: string) {
-  const t = $("toast"); t.className = kind; t.innerHTML = `<b>${head}</b><span>${body}</span>`; t.hidden = false;
+  const t = $("toast"); t.className = kind; t.innerHTML = `<b>${esc(head)}</b><span>${esc(body)}</span>`; t.hidden = false;
   t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
   clearTimeout(toastT); toastT = window.setTimeout(() => (t.hidden = true), kind === "bad" ? 1900 : 1100);
 }
@@ -442,7 +452,7 @@ function wireUi() {
   $("modeLearn").onclick = () => setMode("learn"); $("modeMaster").onclick = () => setMode("master");
   $("atlasToggle").onclick = () => atlas.classList.toggle("collapsed");
   addEventListener("keydown", (e) => { if (e.key === "Escape" && run && $("results").hidden) backToAtlas(); });
-  (window as any).__fathom = { get run() { return run; }, data, map, chart, pick: (lng: number, lat: number) => pick(data, lng, lat, map.getZoom()), startRun, decks: data.decks };
+  if (import.meta.env.DEV) (window as any).__fathom = { get run() { return run; }, data, map, chart, pick: (lng: number, lat: number) => pick(data, lng, lat, map.getZoom()), startRun, decks: data.decks };
 }
 
-boot().catch((err) => { console.error(err); $("loading").innerHTML = `<p>Something went wrong unrolling the charts.</p><p style="font-size:16px">${String(err)}</p>`; });
+boot().catch((err) => { console.error(err); $("loading").innerHTML = `<p>Something went wrong unrolling the charts.</p><p style="font-size:16px">${esc(String(err))}</p>`; });

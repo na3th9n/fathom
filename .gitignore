@@ -4,3 +4,5 @@ tools/src
 .DS_Store
 .vercel
 .env*
+docs/private/
+.claude/launch.json

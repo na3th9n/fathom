@@ -22,7 +22,7 @@ Natural Earth into gitignored `tools/src`), `npm run build:data` (regenerate `pu
 - `src/chart.ts` — MapLibre style/layers (sea, wave pattern, land, borders, water, `regions`, `cities`) and feature-state
   (`st`: hover/ok/bad/hint, `deck`). Ids are routed to the right source via `registerIds`; `showRegions(country)` filters layers.
 - `src/main.ts` — UI + game loop: atlas, `startRun`, `buildSequence`, `evaluate` (verdict per item type), `onCorrect/onWrong`,
-  hints (Spyglass; auto after 2 misses), results. Debug handle: `window.__fathom`.
+  hints (Spyglass; auto after 2 misses), results. Debug handle (dev only): `window.__fathom`.
 - `src/audio.ts` WebAudio synth sounds (untested by ear); `art.ts` SVG art/icons; `thumbs.ts` canvas deck thumbnails; `style.css`.
 - `legacy/` — first prototype (daily 5-prompt game), kept for reference only.
 
@@ -61,20 +61,12 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   `coinStorm` (full-screen shower at streak 5, 10, … and a huge one on finishing). Sounds: `good(streak)` climbs a pentatonic
   ladder, `streak(3|5)` arpeggios, `jackpot()` on finish (audio.ts).
 
-## TODO (not started): feedback button → GitHub issue → label-gated PR
-Goal: friends can report problems from inside the game and a maintainer can turn an issue into a draft PR.
-1. **Feedback button + form** in the UI ("Report a problem"). Send: message, deck id, mode, current prompt, app version,
-   user agent, viewport. No account required for the reporter.
-2. **`api/feedback.ts` Vercel serverless function** that creates a GitHub issue in `na3th9n/fathom` using a fine-grained token
-   (Issues: read/write on this repo only) stored in a Vercel env var such as `GITHUB_FEEDBACK_TOKEN`. Never ship the token to the
-   browser. Add a honeypot field, a length limit and per-IP rate limiting; label issues `feedback`.
-3. **GitHub Action** (`anthropics/claude-code-action`) that runs only when a maintainer adds a label such as `fix-it` to an issue
-   (never automatically: feedback text is untrusted input). It reads AGENTS.md, opens a PR, and never merges. Needs the
-   `ANTHROPIC_API_KEY` repo secret (this costs money per run — set a spend cap in the Anthropic console). Vercel preview
-   deployments let the owner try the PR before merging.
-Owner steps required: create the GitHub token, add it in Vercel, add the Anthropic key as a GitHub secret.
-
 ## Gotchas
+- Values going into `innerHTML` must pass through `esc` (top of main.ts), even ones from our own JSON.
+- Delayed callbacks in the game loop must check `run === r` (the run they started in): the player can leave or restart at any time.
+- The Spyglass glow owns its item's state until `stopGlow()` is called; call that before setting the item's state yourself.
+- `window.__fathom` exists only in dev builds. `npm run dev` is local only; use `npm run dev:lan` to test from a phone.
+- `CLAUDE.md` is a symlink to `AGENTS.md`: edit `AGENTS.md`. `docs/private/` is gitignored: never commit or quote it.
 - MapLibre worker must be loaded via `?url` import + `setWorkerUrl` (see top of `chart.ts`); `optimizeDeps.exclude` in vite config.
 - Zoom `interpolate` must be top-level in MapLibre expressions (river width).
 - When testing by script, wait for `fitBounds` animations (≈1.5 s) before clicking, or coordinates are off.

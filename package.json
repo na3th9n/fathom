@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
+    "dev:lan": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "fetch:data": "node tools/fetch-sources.mjs",
@@ -12,7 +13,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@fontsource/im-fell-english": "^5.3.1",
@@ -25,5 +26,5 @@
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
-  "private": false
+  "private": true
 }
