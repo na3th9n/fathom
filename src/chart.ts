@@ -12,10 +12,21 @@ export const PAL = {
 };
 export type St = "hover" | "ok" | "bad" | "hint" | "gone";
 /** one colour per correct answer, cycled */
-export const OK_COLORS = ["#4d8a4a", "#c9922e", "#2f6a82", "#9e2a1f", "#7a4f9a", "#d4672a", "#2e8b8b", "#b0527c", "#6b8e23", "#3d5a99"];
+export const OK_COLORS = ["#ff8fa6", "#ffb35c", "#ffd84d", "#8fdc85", "#4fd0c4", "#6db4ff", "#a58cff", "#e98ade", "#b5d94a", "#ff9d7c", "#6fd9a0", "#7cc3ee"];
+/** darker twin of a pastel, for thin things (rivers, city dots) that would vanish in the soft colour */
+export function strong(hex: string): string {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0; if (d) h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0, L = l * 0.55, S = Math.min(1, sat * 1.05), a = S * Math.min(L, 1 - L);
+  const f = (n: number) => { const k = (n + h * 2) % 12; const v = L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, "0"); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
 const GRAY = "#8f8a78", GRAY_LAKE = "#bdb7a2";
 const OKC: any = ["coalesce", ["feature-state", "col"], PAL.ok];
+const OKS: any = ["coalesce", ["feature-state", "colS"], PAL.ok];
 const COLORS = { hover: PAL.hover, ok: OKC, bad: PAL.bad, hint: PAL.hint, gone: GRAY };
+const COLORS_S = { ...COLORS, ok: OKS };   // for lines and dots
 
 const stMatch = (_key: string, vals: Record<St, unknown>, dflt: unknown): any => [
   "match", ["coalesce", ["feature-state", "st"], ""], "hover", vals.hover, "ok", vals.ok, "bad", vals.bad, "hint", vals.hint, "gone", vals.gone, dflt,
@@ -96,7 +107,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       id: "sea-area", type: "fill", source: "water", filter: isSea as any,
       paint: {
         "fill-color": stMatch("st", COLORS, PAL.sea),
-        "fill-opacity": stMatch("st", { hover: 0.5, ok: 0.55, bad: 0.55, hint: 0.65, gone: 0.6 }, 0),
+        "fill-opacity": stMatch("st", { hover: 0.5, ok: 0.82, bad: 0.55, hint: 0.65, gone: 0.6 }, 0),
         "fill-opacity-transition": { duration: 160 }, "fill-color-transition": { duration: 160 },
       },
     });
@@ -132,7 +143,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       id: "region-fill", type: "fill", source: "regions", filter: none,
       paint: {
         "fill-color": stMatch("st", COLORS, PAL.land),
-        "fill-opacity": stMatch("st", { hover: 0.55, ok: 0.65, bad: 0.6, hint: 0.7, gone: 0.65 }, 0),
+        "fill-opacity": stMatch("st", { hover: 0.55, ok: 0.95, bad: 0.6, hint: 0.7, gone: 0.65 }, 0),
         "fill-opacity-transition": { duration: 160 }, "fill-color-transition": { duration: 160 },
       },
     });
@@ -141,10 +152,14 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       paint: { "line-color": "#7a5a3a", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.8, 8, 1.8], "line-opacity": 0.85, "line-dasharray": [5, 2] },
     });
     map.addLayer({
+      id: "region-ok-line", type: "line", source: "regions", filter: none, layout: { "line-join": "round" },
+      paint: { "line-color": stMatch("st", COLORS_S, PAL.ink) as any, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 1.6, 8, 3] as any, "line-opacity": ["case", ["==", ["coalesce", ["feature-state", "st"], ""], "ok"], 1, 0] as any },
+    });
+    map.addLayer({
       id: "lake-area", type: "fill", source: "water", filter: isLake as any,
       paint: {
         "fill-color": stMatch("st", COLORS, PAL.seaDeep),
-        "fill-opacity": stMatch("st", { hover: 0.85, ok: 0.85, bad: 0.85, hint: 0.9, gone: 1 }, 1),
+        "fill-opacity": stMatch("st", { hover: 0.85, ok: 0.95, bad: 0.85, hint: 0.9, gone: 1 }, 1),
         "fill-color-transition": { duration: 160 },
       },
     });
@@ -164,14 +179,14 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       id: "city-ring", type: "circle", source: "cities", filter: none,
       paint: {
         "circle-radius": stMatch("st", { hover: 13, ok: 0, bad: 16, hint: 22, gone: 0 }, 0) as any, "circle-color": "rgba(0,0,0,0)",
-        "circle-stroke-width": 2.5, "circle-stroke-color": stMatch("st", COLORS, PAL.ink) as any,
+        "circle-stroke-width": 2.5, "circle-stroke-color": stMatch("st", COLORS_S, PAL.ink) as any,
         "circle-radius-transition": { duration: 200 },
       },
     });
     map.addLayer({
       id: "city-dot", type: "circle", source: "cities", filter: none,
       paint: {
-        "circle-radius": stMatch("st", { hover: 6, ok: 7, bad: 6, hint: 7, gone: 5 }, 0) as any, "circle-color": stMatch("st", COLORS, PAL.ink) as any,
+        "circle-radius": stMatch("st", { hover: 6, ok: 7, bad: 6, hint: 7, gone: 5 }, 0) as any, "circle-color": stMatch("st", COLORS_S, PAL.ink) as any,
         "circle-stroke-width": 2, "circle-stroke-color": "#f1e3bd", "circle-radius-transition": { duration: 200 },
       },
     });
@@ -182,7 +197,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       id: "river", type: "line", source: "water", filter: ["all", ["==", ["get", "kind"], "river"], ["==", ["geometry-type"], "LineString"]] as any,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": stMatch("st", COLORS, PAL.river),
+        "line-color": stMatch("st", COLORS_S, PAL.river),
         "line-width": ["interpolate", ["linear"], ["zoom"], 1, ["case", plain, 0.9, 2.6], 5, ["case", plain, 1.5, 4], 9, ["case", plain, 3, 6.5]] as any,
         "line-opacity": ["interpolate", ["linear"], ["zoom"], 1, vis(2), 3, vis(4), 4.5, vis(6), 6, vis(8), 7.5, vis(99)] as any,
         "line-color-transition": { duration: 160 },
@@ -192,7 +207,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
   });
 
   const lakeColor = (active: boolean) => stMatch("st", COLORS, active ? ["case", ["boolean", ["feature-state", "deck"], false], PAL.seaDeep, GRAY_LAKE] : PAL.seaDeep);
-  const riverColor = (active: boolean) => stMatch("st", COLORS, active ? ["case", ["boolean", ["feature-state", "deck"], false], PAL.river, GRAY] : PAL.river);
+  const riverColor = (active: boolean) => stMatch("st", COLORS_S, active ? ["case", ["boolean", ["feature-state", "deck"], false], PAL.river, GRAY] : PAL.river);
   const plainE: any = ["==", ["coalesce", ["feature-state", "st"], ""], ""];
   const keepE: any = ["any", ["!", plainE], ["boolean", ["feature-state", "deck"], false]];
   const riverOpacity = (active: boolean): any => {
@@ -209,7 +224,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       map.setPaintProperty("river", "line-opacity", riverOpacity(on));
     },
     showOceanLines(on) { map.setLayoutProperty("ocean-lines", "visibility", on ? "visible" : "none"); },
-    setOk(ids, col) { for (const id of ids) map.setFeatureState({ source: src(id), id }, { st: "ok", col }); for (const id of ids) states.set(id, "ok"); },
+    setOk(ids, col) { for (const id of ids) map.setFeatureState({ source: src(id), id }, { st: "ok", col, colS: strong(col) }); for (const id of ids) states.set(id, "ok"); },
     setSt(ids, st) {
       for (const id of ids) {
         if (st) { states.set(id, st); map.setFeatureState({ source: src(id), id }, { st }); }
@@ -222,7 +237,7 @@ export function createChart(container: HTMLElement, data: Data): Chart {
     showRegions(country, cityIds) {
       const f: any = ["==", ["get", "country"], country ?? "none"];
       const cf: any = country && cityIds ? ["in", ["get", "id"], ["literal", cityIds]] : f;
-      for (const l of ["region-fill", "region-line"]) if (map.getLayer(l)) map.setFilter(l, f);
+      for (const l of ["region-fill", "region-line", "region-ok-line"]) if (map.getLayer(l)) map.setFilter(l, f);
       for (const l of ["city-dot", "city-ring"]) if (map.getLayer(l)) map.setFilter(l, cf);
     },
     setDeck(ids) {
