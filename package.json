@@ -1,0 +1,27 @@
+{
+  "name": "fathom",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "fetch:data": "node tools/fetch-sources.mjs",
+    "build:data": "node tools/build-data.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/im-fell-english": "^5.3.1",
+    "@fontsource/im-fell-english-sc": "^5.3.1",
+    "@fontsource/pirata-one": "^5.3.1",
+    "maplibre-gl": "^6.23.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "private": false
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Fathom — a pirate's atlas of the seas, lakes and rivers</title>
+<meta name="description" content="Learn the oceans, seas, straits, lakes and rivers of the world on an old sea chart. Tap the water the captain names, fast.">
+<meta name="theme-color" content="#3b2616">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f1e3bd' stroke='%233b2616' stroke-width='4'/%3E%3Cpath d='M32 8 38 32 32 56 26 32Z M8 32 32 26 56 32 32 38Z' fill='%239e2a1f' stroke='%233b2616' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app">
+  <div id="map" aria-label="Sea chart"></div>
+  <div id="paper" aria-hidden="true"></div>
+  <div id="frame" aria-hidden="true"></div>
+  <div id="rose" aria-hidden="true"></div>
+  <div id="fx" aria-hidden="true"></div>
+
+  <header id="hud" hidden>
+    <button id="btnBack" class="tool" aria-label="Back to the atlas"></button>
+    <div id="runMeta"><b id="deckName"></b><span id="modeName"></span></div>
+    <div id="stats">
+      <span id="lives" hidden></span>
+      <span id="clock">0:00.0</span>
+    </div>
+    <button id="btnSound" class="tool" aria-label="Sound"></button>
+  </header>
+
+  <section id="prompt" hidden aria-live="polite">
+    <div class="ribbon">
+      <span class="small" id="promptKind">Find the</span>
+      <span class="big" id="promptName"></span>
+    </div>
+    <div class="progress"><div id="progBar"></div><span id="progText"></span></div>
+    <div id="combo" hidden></div>
+  </section>
+
+  <div id="actions" hidden>
+    <button id="btnHint" class="btn"><span class="ico"></span>Spyglass</button>
+  </div>
+  <div id="toast" hidden></div>
+
+  <aside id="atlas">
+    <div class="atlas-inner">
+      <div class="title-block">
+        <div class="title-rose"></div>
+        <h1>Fathom</h1>
+        <p class="tagline">A pirate's atlas of seas, lakes &amp; rivers</p>
+      </div>
+      <div class="mode-switch" role="tablist" aria-label="Mode">
+        <button role="tab" id="modeLearn" aria-selected="true"><b>Learn</b><small>Hints &amp; no penalty</small></button>
+        <button role="tab" id="modeMaster" aria-selected="false"><b>Master</b><small>3 lives, no help</small></button>
+      </div>
+      <div id="deckList"></div>
+      <p class="credit">Map data © <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>. Drag to look around, scroll to zoom.</p>
+    </div>
+    <button id="atlasToggle" aria-label="Show or hide the atlas"></button>
+  </aside>
+
+  <div id="results" hidden></div>
+  <div id="loading"><div id="loadRose"></div><p>Unrolling the charts…</p><div class="bar"><i id="loadBar"></i></div></div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

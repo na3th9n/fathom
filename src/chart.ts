@@ -1,0 +1,177 @@
+import * as maplibregl from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { Data } from "./data";
+
+maplibregl.setWorkerUrl(workerUrl);
+
+export const PAL = {
+  sea: "#b3cbc3", seaDeep: "#8fb0aa", land: "#f1e3bd", ink: "#4a3220", river: "#2f6a82",
+  hover: "#d9a02e", ok: "#4d8a4a", bad: "#b3261e", hint: "#e6b030",
+};
+export type St = "hover" | "ok" | "bad" | "hint";
+
+const stMatch = (key: string, vals: Record<St, unknown>, dflt: unknown): any => [
+  "match", ["coalesce", ["feature-state", "st"], ""], "hover", vals.hover, "ok", vals.ok, "bad", vals.bad, "hint", vals.hint, dflt,
+];
+
+function waveTile(): { width: number; height: number; data: Uint8Array } {
+  const S = 160, c = document.createElement("canvas"); c.width = c.height = S * 2;
+  const g = c.getContext("2d")!; g.scale(2, 2);
+  g.strokeStyle = "rgba(74,50,32,0.30)"; g.lineWidth = 1.1; g.lineCap = "round";
+  const spots = [[18, 22], [92, 14], [132, 66], [52, 74], [14, 120], [96, 112], [140, 142], [60, 150]];
+  for (const [x, y] of spots) {
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 4, y - 4, x + 8, y); g.quadraticCurveTo(x + 12, y + 4, x + 16, y);
+    g.moveTo(x + 5, y + 6); g.quadraticCurveTo(x + 9, y + 2, x + 13, y + 6); g.stroke();
+  }
+  g.fillStyle = "rgba(74,50,32,0.16)";
+  for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 53) % S, (i * 91 + 17) % S, 0.8, 0, 7); g.fill(); }
+  return { width: S * 2, height: S * 2, data: new Uint8Array(g.getImageData(0, 0, S * 2, S * 2).data.buffer) };
+}
+
+export interface Chart {
+  map: maplibregl.Map;
+  setSt(ids: string[], st: St | null): void;
+  clearSt(): void;
+  getSt(id: string): St | null;
+  setDeck(ids: string[]): void;
+  registerIds(ids: string[], source: string): void;
+  showRegions(country: string | null): void;
+  setBorders(on: boolean): void;
+  ready: Promise<void>;
+}
+
+export function createChart(container: HTMLElement, data: Data): Chart {
+  const map = new maplibregl.Map({
+    container,
+    style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": PAL.sea } }] },
+    center: [10, 25], zoom: 1.6, minZoom: 1, maxZoom: 11,
+    attributionControl: false, dragRotate: false, pitchWithRotate: false, doubleClickZoom: true,
+    renderWorldCopies: true, fadeDuration: 0, cooperativeGestures: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+
+  const states = new Map<string, St>();
+  let deckIds: string[] = [];
+  const srcOf = new Map<string, string>();
+  const src = (id: string) => srcOf.get(id) ?? "water";
+  let resolveReady!: () => void;
+  const ready = new Promise<void>((r) => (resolveReady = r));
+
+  map.on("load", () => {
+    map.addImage("waves", waveTile(), { pixelRatio: 2 });
+    map.addLayer({ id: "waves", type: "background", paint: { "background-pattern": "waves", "background-opacity": 0.55 } });
+
+    map.addSource("water", { type: "geojson", data: data.waterGeo as any, promoteId: "id", tolerance: 0.2, buffer: 64, maxzoom: 9 });
+    map.addSource("land", { type: "geojson", data: data.landGeo as any, tolerance: 0.2, buffer: 64, maxzoom: 9 });
+    map.addSource("borders", { type: "geojson", data: data.bordersGeo as any, tolerance: 0.4, maxzoom: 8 });
+
+    const isSea = ["!", ["in", ["get", "kind"], ["literal", ["lake", "reservoir", "river"]]]];
+    const isLake = ["in", ["get", "kind"], ["literal", ["lake", "reservoir"]]];
+
+    // highlighted seas sit under the land so overlap with coasts is hidden
+    map.addLayer({
+      id: "sea-area", type: "fill", source: "water", filter: isSea as any,
+      paint: {
+        "fill-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.sea),
+        "fill-opacity": stMatch("st", { hover: 0.5, ok: 0.5, bad: 0.55, hint: 0.65 }, 0),
+        "fill-opacity-transition": { duration: 160 }, "fill-color-transition": { duration: 160 },
+      },
+    });
+    // the ripple of the coast: three soft bands drawn under the land
+    for (const [w, o, b] of [[24, 0.07, 14], [12, 0.10, 8], [4, 0.20, 2]] as const) {
+      map.addLayer({ id: `ripple-${w}`, type: "line", source: "land", layout: { "line-join": "round" }, paint: { "line-color": "#6f948f", "line-width": w, "line-opacity": o, "line-blur": b } });
+    }
+    map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": PAL.land, "fill-antialias": true } });
+    map.addLayer({
+      id: "land-edge", type: "line", source: "land", layout: { "line-join": "round" },
+      paint: { "line-color": PAL.ink, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.7, 6, 1.4, 10, 2], "line-opacity": 0.9 },
+    });
+    map.addLayer({
+      id: "borders", type: "line", source: "borders",
+      paint: { "line-color": "#8a6a45", "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 7, 1.4], "line-dasharray": [3, 2.5], "line-opacity": 0.75 },
+    });
+    // provinces & cities (Japan, China) — only drawn while a deck asks for them
+    map.addSource("regions", { type: "geojson", data: data.regionsGeo as any, promoteId: "id", tolerance: 0.2, buffer: 64 });
+    map.addSource("cities", { type: "geojson", data: data.citiesGeo as any, promoteId: "id" });
+    const none: any = ["==", ["get", "country"], "none"];
+    map.addLayer({
+      id: "region-fill", type: "fill", source: "regions", filter: none,
+      paint: {
+        "fill-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.land),
+        "fill-opacity": stMatch("st", { hover: 0.55, ok: 0.6, bad: 0.6, hint: 0.7 }, 0),
+        "fill-opacity-transition": { duration: 160 }, "fill-color-transition": { duration: 160 },
+      },
+    });
+    map.addLayer({
+      id: "region-line", type: "line", source: "regions", filter: none, layout: { "line-join": "round" },
+      paint: { "line-color": "#7a5a3a", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.8, 8, 1.8], "line-opacity": 0.85, "line-dasharray": [5, 2] },
+    });
+    map.addLayer({
+      id: "lake-area", type: "fill", source: "water", filter: isLake as any,
+      paint: {
+        "fill-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.seaDeep),
+        "fill-opacity": stMatch("st", { hover: 0.85, ok: 0.8, bad: 0.85, hint: 0.9 }, 1),
+        "fill-color-transition": { duration: 160 },
+      },
+    });
+    map.addLayer({
+      id: "lake-edge", type: "line", source: "water", filter: isLake as any,
+      paint: { "line-color": PAL.ink, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 7, 1.2], "line-opacity": 0.85 },
+    });
+    map.addLayer({
+      id: "city-ring", type: "circle", source: "cities", filter: none,
+      paint: {
+        "circle-radius": stMatch("st", { hover: 13, ok: 0, bad: 16, hint: 22 }, 0) as any, "circle-color": "rgba(0,0,0,0)",
+        "circle-stroke-width": 2.5, "circle-stroke-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.ink) as any,
+        "circle-radius-transition": { duration: 200 },
+      },
+    });
+    map.addLayer({
+      id: "city-dot", type: "circle", source: "cities", filter: none,
+      paint: {
+        "circle-radius": stMatch("st", { hover: 6, ok: 6.5, bad: 6, hint: 7 }, 0) as any, "circle-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.ink) as any,
+        "circle-stroke-width": 2, "circle-stroke-color": "#f1e3bd", "circle-radius-transition": { duration: 200 },
+      },
+    });
+    const plain: any = ["==", ["coalesce", ["feature-state", "st"], ""], ""];
+    const keep: any = ["any", ["!", plain], ["boolean", ["feature-state", "deck"], false]];
+    const vis = (n: number): any => ["case", keep, 1, ["<=", ["get", "rank"], n], 0.9, 0];
+    map.addLayer({
+      id: "river", type: "line", source: "water", filter: ["==", ["get", "kind"], "river"] as any,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": stMatch("st", { hover: PAL.hover, ok: PAL.ok, bad: PAL.bad, hint: PAL.hint }, PAL.river),
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, ["case", plain, 0.9, 2.6], 5, ["case", plain, 1.5, 4], 9, ["case", plain, 3, 6.5]] as any,
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], 1, vis(2), 3, vis(4), 4.5, vis(6), 6, vis(8), 7.5, vis(99)] as any,
+        "line-color-transition": { duration: 160 },
+      },
+    });
+    resolveReady();
+  });
+
+  return {
+    map, ready,
+    setSt(ids, st) {
+      for (const id of ids) {
+        if (st) { states.set(id, st); map.setFeatureState({ source: src(id), id }, { st }); }
+        else { states.delete(id); map.removeFeatureState({ source: src(id), id }, "st"); }
+      }
+    },
+    clearSt() { for (const id of [...states.keys()]) map.removeFeatureState({ source: src(id), id }, "st"); states.clear(); },
+    getSt: (id) => states.get(id) ?? null,
+    registerIds(ids, source) { for (const id of ids) srcOf.set(id, source); },
+    showRegions(country) {
+      const f: any = ["==", ["get", "country"], country ?? "none"];
+      for (const l of ["region-fill", "region-line", "city-dot", "city-ring"]) if (map.getLayer(l)) map.setFilter(l, f);
+    },
+    setDeck(ids) {
+      ids = ids.filter((id) => src(id) === "water");
+      for (const id of deckIds) map.removeFeatureState({ source: "water", id }, "deck");
+      deckIds = ids;
+      for (const id of ids) map.setFeatureState({ source: "water", id }, { deck: true });
+    },
+    setBorders(on) { if (map.getLayer("borders")) map.setLayoutProperty("borders", "visibility", on ? "visible" : "none"); },
+  };
+}

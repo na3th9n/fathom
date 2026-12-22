@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fathom — the daily water geography game</title>
+<meta name="description" content="Fathom is a free daily geography game about oceans, seas, lakes and rivers. Five prompts a day: drop a pin on a body of water. The rarer your answer, the deeper you dive.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230c3550'/%3E%3Cpath d='M8 30q6-8 12 0t12 0 12 0 12 0' stroke='%235ee0e0' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M8 42q6-8 12 0t12 0 12 0 12 0' stroke='%23ffcc4d' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="map" tabindex="0" role="application"
+    aria-label="World map. Drag or use the arrow keys to pan, scroll or press plus and minus to zoom. Click or tap to place a pin; press Enter to place a pin at the centre or to drop it."></canvas>
+
+  <header id="topbar">
+    <button id="btnMenu" class="icon-btn" aria-label="Menu">☰</button>
+    <div class="brand"><span class="logo">Fathom</span><span id="expInfo" class="sub"></span></div>
+    <div id="dots" aria-label="Progress"></div>
+    <div id="total" title="Total depth"><span id="totalNum">0</span><small> m</small></div>
+  </header>
+
+  <section id="promptCard" hidden>
+    <div class="row"><span id="pinNo"></span><span id="timer" hidden></span></div>
+    <h2 id="promptText"></h2>
+  </section>
+
+  <div id="zoomCtl">
+    <button id="zoomIn" class="icon-btn" aria-label="Zoom in">+</button>
+    <button id="zoomOut" class="icon-btn" aria-label="Zoom out">−</button>
+    <button id="zoomReset" class="icon-btn" aria-label="Show whole world">⌂</button>
+  </div>
+
+  <div id="bottomBar" hidden>
+    <div id="pinLabel" class="chip" aria-live="polite">Tap the map to place your pin</div>
+    <button id="btnDrop" class="primary" disabled>Drop pin</button>
+  </div>
+
+  <section id="resultCard" hidden aria-live="polite"></section>
+  <div id="toast" hidden></div>
+
+  <section id="home" class="overlay">
+    <div class="panel">
+      <div class="wave" aria-hidden="true">≈≈≈</div>
+      <h1>Fathom</h1>
+      <p class="tag">The daily water geography game</p>
+      <p id="homeExp" class="exp"></p>
+      <div class="menu">
+        <button id="btnDaily" class="primary big">Play daily expedition</button>
+        <button id="btnPractice" class="secondary">Practice round</button>
+        <button id="btnLearn" class="secondary">Learn waters</button>
+        <div class="split">
+          <button id="btnHow" class="ghost">How to play</button>
+          <button id="btnSettings" class="ghost">Difficulty</button>
+        </div>
+      </div>
+      <p id="statsLine" class="stats"></p>
+      <p class="credit">Map data © <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (public domain). Not affiliated with Farflung — just inspired by it.</p>
+    </div>
+  </section>
+
+  <section id="camp" class="overlay" hidden>
+    <div class="panel wide">
+      <h2 id="campTitle">Camp</h2>
+      <div id="campTotal" class="bigstat"></div>
+      <div id="campSub" class="sub"></div>
+      <ol id="campList"></ol>
+      <div class="split">
+        <button id="btnShare" class="primary">Copy result</button>
+        <button id="btnCampMap" class="secondary">Back to map</button>
+      </div>
+      <p id="campNext" class="exp"></p>
+      <div class="split">
+        <button id="btnCampPractice" class="ghost">Practice round</button>
+        <button id="btnCampHome" class="ghost">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="modal" class="overlay" hidden>
+    <div class="panel wide" id="modalBody"></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="prompts.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
