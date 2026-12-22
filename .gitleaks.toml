@@ -1,0 +1,9 @@
+# Secret scanning. Used by .githooks/pre-commit and CI; extends gitleaks' built-in rules.
+title = "Fathom secret rules"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated files"
+paths = ['''package-lock\.json''', '''public/data/.*\.json''']

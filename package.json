@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "fetch:data": "node tools/fetch-sources.mjs",
     "build:data": "node tools/build-data.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:hooks": "bash scripts/test-hooks.sh",
+    "review": "bash scripts/review.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "keywords": [],
   "author": "",

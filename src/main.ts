@@ -30,7 +30,7 @@ const shuffle = <T,>(a: T[]) => { a = a.slice(); for (let i = a.length - 1; i > 
 const sample = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const fmtTime = (ms: number) => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
 const bestKey = (d: Deck, m: Mode) => `fathom2.best.${d.id}.${m}`;
-const getBest = (d: Deck, m: Mode): Best | null => { try { return JSON.parse(localStorage.getItem(bestKey(d, m)) || "null"); } catch { return null; } };
+const getBest = (d: Deck, m: Mode): Best | null => { try { const b = JSON.parse(localStorage.getItem(bestKey(d, m)) || "null"); return Number.isFinite(b?.score) && Number.isFinite(b?.ms) ? b : null; } catch { return null; } };
 const KIND_WORD: Record<string, string> = { ocean: "ocean", sea: "sea", bay: "bay", gulf: "gulf", strait: "strait", channel: "channel", sound: "sound", fjord: "fjord", lagoon: "lagoon", reef: "reef", inlet: "inlet", lake: "lake", reservoir: "reservoir", river: "river", province: "province", city: "city" };
 
 /** Escape text before it goes into innerHTML. Use it for every value that isn't fixed markup. */
@@ -170,7 +170,7 @@ function nextItem(first = false) {
 }
 
 const legend = document.getElementById("legend")!;
-const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const clampN = (v: number, a: number, b: number) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : a;
 function applyLegendSize(w?: number, h?: number) {
   let saved: { w?: number; h?: number } = {};
   try { saved = JSON.parse(localStorage.getItem("fathom.legend") || "null") || {}; } catch { /* corrupt value: use the default size */ }
@@ -259,7 +259,7 @@ function onWrong(_item: Item, v: Verdict, x: number, y: number, ll: { lng: numbe
   r.misses++; r.curMiss++; r.streak = 0; r.missed.add(item.label); $("combo").hidden = true;
   if (v.flash && chart.getSt(v.flash) !== "ok") {
     const id = v.flash; gone.add(id); chart.setSt([id], "bad");
-    setTimeout(() => { if (gone.has(id)) chart.setSt([id], "gone"); }, 650);
+    setTimeout(() => { if (run === r && gone.has(id)) chart.setSt([id], "gone"); }, 650);
   }
   stampX(x, y); showAim(item, x, y, ll); sound.bad(); navigator.vibrate?.(60);
   const rb = promptEl.querySelector(".ribbon")!; rb.classList.remove("shake"); void (rb as HTMLElement).offsetWidth; rb.classList.add("shake");

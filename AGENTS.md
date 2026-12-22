@@ -45,6 +45,11 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   tiling is crude rectangles — a better shape-following split would be a good improvement.
 - Audio is primed on the first pointerdown and routed through a master gain + compressor.
 
+## Process (follow it: `docs/PROCESS.md`)
+- Bugs start with a failing test. Commit through the pre-commit hook, never `--no-verify`.
+- Before pushing, run `npm run review` (independent Opus review; allow 10 minutes), fix every 🟥, then push. The pre-push hook enforces it.
+- CI must be green before anything merges to `main`.
+
 ## Tests
 - `npm test` (vitest, `tests/data.test.ts`): every deck item resolves to real data, Five Oceans has exactly 5, Japan 47 / China 31,
   hit-testing and km-distance sanity. Run after any change to `tools/` or `src/hit.ts`/`src/data.ts`.

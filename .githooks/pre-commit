@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets, private files or personal email addresses (the repo is public).
+# Turned on by `npm install` (git config core.hooksPath .githooks).
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed. Install it with: brew install gitleaks" >&2
+  exit 1
+fi
+
+# 1. Private files, even if .gitignore was bypassed with `git add -f`, and 2. personal emails.
+bash "$(git rev-parse --show-toplevel)/scripts/check-privacy.sh" --staged
+
+# 3. Secrets in the staged changes.
+gitleaks git --pre-commit --staged --redact --no-banner --log-level warn --config .gitleaks.toml

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Commit messages are public too: no personal email addresses in them.
+set -euo pipefail
+bash "$(git rev-parse --show-toplevel)/scripts/check-privacy.sh" --message "$1"
