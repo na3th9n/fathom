@@ -40,7 +40,7 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
 ## Play-feel rules (user requests)
 - Only the current deck's items are hoverable/clickable (`deckSet` in main.ts); everything else is grayed (`chart.setActive`).
 - A wrong tap flashes red, then stays gray (`gone`) until the next correct answer; re-tapping a gray item costs nothing.
-- Each correct answer gets the next colour in `OK_COLORS` (feature-state `col`) plus a small gold-coin burst.
+- Each correct answer gets the next pastel in `OK_COLORS` (Farflung-style; `strong()` makes a darker twin for rivers, city dots and the outline of found provinces) (feature-state `col`) plus a small gold-coin burst.
 - Five Oceans draws faint dashed boundary lines (`src/oceans.ts`, mirror of `OCEANS` in build-data.mjs). The ocean
   tiling is crude rectangles — a better shape-following split would be a good improvement.
 - Audio is primed on the first pointerdown and routed through a master gain + compressor.
@@ -70,6 +70,9 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
 - Lakes/rivers that are not in the current deck are hatched (diagonal black/gray, `lake-hatch` layer + `hatch` image) or grayed
   (rivers); tapping a hatched lake is a free no-op toast ("Hatched waters"). Everything choosable gets a faint outline:
   `deck-outline-lake` (dashed, above land) and `deck-outline-sea` (under land); Five Oceans also has `ocean-lines`.
+- Sea/ocean/bay/strait decks also hatch all open water the deck does not define (`sea-hatch` world layer + `sea-restore`,
+  which paints the deck's own seas back with a baked sea+waves tile; `deckHasSeas` in data.ts decides). Tapping hatched
+  water is a free no-op ("Hatched waters"). Lake/river/province decks leave open sea unhatched.
 - Decks must list exactly what the card says: "The Five Great Lakes" has 5 items; bays/rivers are in "Great Lakes Bays & Rivers".
 - `pickRegion` returns the smallest containing region (provinces overlap after simplification).
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { indexData } from "../src/data";
+import { deckHasSeas, indexData } from "../src/data";
 import { distToItem, pick, pickRegion } from "../src/hit";
 
 const rd = (f: string) => JSON.parse(fs.readFileSync(path.join(__dirname, "../public/data", f), "utf8"));
@@ -46,4 +46,10 @@ describe("distance to the answer", () => {
     const r = distToItem(d, ["jp-city-tokyo"], osaka.lng, osaka.lat);
     expect(r.km).toBeGreaterThan(350); expect(r.km).toBeLessThan(450);
   });
+});
+
+describe("sea mask", () => {
+  const has = (id: string) => deckHasSeas(d, d.decks.find((x) => x.id === id)!);
+  it("turns on for ocean/sea/bay/strait decks", () => { for (const id of ["five-oceans", "world-seas", "world-gulfs", "world-straits", "eu-seas"]) expect(has(id), id).toBe(true); });
+  it("stays off for lake, river and province decks", () => { for (const id of ["world-lakes", "great-lakes", "world-rivers", "jp-provinces", "jp-cities"]) expect(has(id), id).toBe(false); });
 });
