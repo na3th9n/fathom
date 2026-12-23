@@ -138,6 +138,10 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       paint: { "line-color": PAL.ink, "line-opacity": 0.32, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1.1, 5, 2], "line-dasharray": [4, 3] },
     });
     map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": PAL.land, "fill-antialias": true } });
+    // province/city decks: land outside the deck's country cannot be chosen, so it is hatched; the country is painted back over it
+    map.addSource("regions", { type: "geojson", data: data.regionsGeo as any, promoteId: "id", tolerance: 0.2, buffer: 64 });
+    map.addLayer({ id: "land-hatch", type: "fill", source: "land", paint: { "fill-pattern": "hatch", "fill-opacity": 0 } });
+    map.addLayer({ id: "region-base", type: "fill", source: "regions", filter: ["==", ["get", "country"], "none"] as any, paint: { "fill-color": PAL.land, "fill-opacity": 1, "fill-antialias": false } });
     map.addLayer({
       id: "land-edge", type: "line", source: "land", layout: { "line-join": "round" },
       paint: { "line-color": PAL.ink, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.7, 6, 1.4, 10, 2], "line-opacity": 0.9 },
@@ -147,7 +151,6 @@ export function createChart(container: HTMLElement, data: Data): Chart {
       paint: { "line-color": "#8a6a45", "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 7, 1.4], "line-dasharray": [3, 2.5], "line-opacity": 0.75 },
     });
     // provinces & cities (Japan, China) — only drawn while a deck asks for them
-    map.addSource("regions", { type: "geojson", data: data.regionsGeo as any, promoteId: "id", tolerance: 0.2, buffer: 64 });
     map.addSource("cities", { type: "geojson", data: data.citiesGeo as any, promoteId: "id" });
     const none: any = ["==", ["get", "country"], "none"];
     map.addLayer({
@@ -252,7 +255,8 @@ export function createChart(container: HTMLElement, data: Data): Chart {
     showRegions(country, cityIds) {
       const f: any = ["==", ["get", "country"], country ?? "none"];
       const cf: any = country && cityIds ? ["in", ["get", "id"], ["literal", cityIds]] : f;
-      for (const l of ["region-fill", "region-line", "region-ok-line"]) if (map.getLayer(l)) map.setFilter(l, f);
+      map.setPaintProperty("land-hatch", "fill-opacity", country ? 0.92 : 0);
+      for (const l of ["region-base", "region-fill", "region-line", "region-ok-line"]) if (map.getLayer(l)) map.setFilter(l, f);
       for (const l of ["city-dot", "city-ring"]) if (map.getLayer(l)) map.setFilter(l, cf);
     },
     setDeck(ids) {
