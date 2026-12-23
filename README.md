@@ -1,5 +1,7 @@
 # Fathom — a pirate's atlas of seas, lakes & rivers
 
+**Play it: <https://fathom-seven-pi.vercel.app>**
+
 A learn-the-map game on an old sea chart. Pick a voyage, then tap the named ocean, sea, strait, lake, river,
 Japanese prefecture, Chinese province or city. Learn mode gives hints; Master mode gives 3 lives.
 
