@@ -10,6 +10,7 @@
     "fetch:data": "node tools/fetch-sources.mjs",
     "build:data": "node tools/build-data.mjs",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "test:hooks": "bash scripts/test-hooks.sh",
     "review": "bash scripts/review.sh",
     "prepare": "git config core.hooksPath .githooks || true"
@@ -25,6 +26,7 @@
     "maplibre-gl": "^6.23.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

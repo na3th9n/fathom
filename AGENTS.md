@@ -60,6 +60,8 @@ Item types: water kinds, `province`, `city`. Pair decks: an item with `pair` is 
   It also lists "tinyItems" that need ≥4.5 extra zoom levels to hit (informational). Run it after ANY change to decks, data,
   hit-testing or the game loop. It has already caught: polygon rivers crashing hit-testing, provinces overlapping
   (Ningxia inside Inner Mongolia), and a mislabelled deck.
+- `npm run test:browser` (Playwright, `tests/browser/`): timing bugs (Spyglass, last life, leaving a run), corrupt
+  localStorage, and `tests/play-all.js` headless. Starts its own dev server on port 5299. Run after any game-loop change.
 - `tests/smoke-browser.js`: paste into the console of `npm run dev` to play a whole deck with misses; asserts the progress
   total never changes (regression for the "1 of 6" bug — requeued misses must not bump `total`) and returns "PASS".
 - Always check phone width too (resize to 375x812): top bar, ribbon, toast, collapsed legend bar, Spyglass above it.

@@ -4,7 +4,7 @@ This applies to people and AI sessions alike.
 
 ## Set up once
 
-1. `npm install` (this also turns on the git hooks).
+1. `npm install` (this also turns on the git hooks), then `npx playwright install chromium` for the browser tests.
 2. `brew install gitleaks`. Commits are refused without it.
 3. Use your GitHub noreply address for commits: `git config user.email <id>+<name>@users.noreply.github.com`.
 4. Install Claude Code and sign in. The review before each push uses it.
@@ -13,7 +13,7 @@ This applies to people and AI sessions alike.
 
 1. **One task per session, one session per branch.** Before starting, `git fetch` and check that `main` hasn't moved. Two sessions must not work on the same files.
 2. **Bugs start with a failing test.** Write a test that shows the bug, watch it fail, then fix it.
-3. **Run the checks:** `npm run build` and `npm test`. For anything visible, also look at it at desktop and phone width (375x812).
+3. **Run the checks:** `npm run build`, `npm test` and `npm run test:browser` (several minutes). For anything visible, also look at it at desktop and phone width (375x812).
 4. **Commit.** The pre-commit hook checks for secrets, private files and personal emails.
 5. **Review.** `npm run review`, or just push and it runs by itself. Fix every 🟥. 🟨 and ⬜ can wait, but mention them in the summary.
 6. **Push, then wait for CI to be green** before merging to `main`. `main` is what players get.
@@ -25,7 +25,7 @@ This applies to people and AI sessions alike.
 |---|---|---|
 | Every commit | `.githooks/pre-commit` and `commit-msg`: secrets, private files, personal emails (in the change, the message and the commit author) | The commit is refused |
 | Every push | `.githooks/pre-push`: independent review by Opus (`.claude/agents/code-reviewer.md`) | The push is refused |
-| Every push, on GitHub | `.github/workflows/ci.yml`: build, unit tests, dependency audit, full-history secret and privacy scan, test of the hook itself | Red mark on GitHub; don't merge |
+| Every push, on GitHub | `.github/workflows/ci.yml`: build, unit tests, browser tests, dependency audit, full-history secret and privacy scan, test of the hook itself | Red mark on GitHub; don't merge |
 
 - **The review runs on your computer**, on your Claude subscription. No API key is stored on GitHub. A commit range that passed is remembered, so pushing it again is instant.
 - **AI sessions:** run `npm run review` first with a long timeout, then `git push`.
@@ -36,9 +36,10 @@ This applies to people and AI sessions alike.
 | Kind | Where | Covers |
 |---|---|---|
 | Unit | `tests/*.test.ts`, `npm test` | Map data, hit-testing, distances |
-| Browser | Not automated yet; `tests/smoke-browser.js` is pasted in by hand | Playing a deck, progress total |
+| Browser | `tests/browser/*.spec.ts`, `npm run test:browser` | Spyglass glow and charging, leaving or restarting mid-run, the last life in Master, corrupt saved settings, every deck played to the end (`tests/play-all.js`) |
+| By hand | `tests/smoke-browser.js`, pasted into the console | Playing a deck, progress total |
 
-Automated browser tests are the biggest gap. They should at least cover: answering while the Spyglass glows, leaving or restarting mid-run, the last life in Master mode, and corrupt saved settings.
+The browser tests start their own dev server on port 5299 and draw the map in software, so they are slow. Run one with `npx playwright test -g "part of its name"`. Phone width and sound are still checked by hand.
 
 ## Private notes
 

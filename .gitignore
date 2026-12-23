@@ -7,3 +7,5 @@ tools/src
 !.env.example
 docs/private/
 .claude/launch.json
+test-results/
+playwright-report/
