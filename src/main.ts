@@ -1,8 +1,8 @@
 import "./style.css";
 import * as maplibregl from "maplibre-gl";
-import { deckHasSeas, loadData, labelPoint, type Data, type Deck, type Item } from "./data";
+import { deckHasSeas, loadData, labelPoint, type BBox, type Data, type Deck, type Item } from "./data";
 import { createChart, OK_COLORS, type Chart } from "./chart";
-import { pick, pickRegion, nearestCity, km, distToItem } from "./hit";
+import { pick, pickRegion, nearestCity, km, distToItem, coverBox } from "./hit";
 import { sound, primeAudio } from "./audio";
 import { compassRose, ship, serpent, icons, xMark } from "./art";
 import { drawThumb } from "./thumbs";
@@ -287,13 +287,12 @@ let stopGlow: (() => void) | null = null;
 function hint(auto = false) {
   if (!run || run.over || run.locked || !run.cur || run.mode !== "learn" || stopGlow) return;
   const item = run.cur;
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const id of item.ids) {
+  const boxes = item.ids.flatMap((id): BBox[] => {
     const w = data.byId.get(id), c = data.cityById.get(id);
-    const b = w ? w.b : c ? [c.lng - 0.8, c.lat - 0.8, c.lng + 0.8, c.lat + 0.8] : null;
-    if (!b) continue; x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]);
-  }
-  if (x0 > x1) return;   // nothing to point at
+    return w ? w.pbs ?? w.lbs! : c ? [[c.lng - 0.8, c.lat - 0.8, c.lng + 0.8, c.lat + 0.8]] : [];
+  });
+  if (!boxes.length) return;   // nothing to point at
+  const [x0, y0, x1, y1] = coverBox(boxes);
   run.hints++; run.hinted = true; sound.hint();
   const span = Math.max(x1 - x0, y1 - y0);
   map.fitBounds([[x0, y0], [x1, y1]], { padding: { top: 200, bottom: 120, left: 80, right: 80 }, duration: 900, maxZoom: Math.max(map.getZoom(), span < 8 ? 5.5 : 4) });

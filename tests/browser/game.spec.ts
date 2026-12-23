@@ -101,3 +101,21 @@ test.describe("the last life in Master", () => {
     }
   }
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  // The Pacific lies on both sides of the map's edge, so a plain min/max box of it is the whole world.
+  test("the Spyglass flies to the Pacific, across the edge of the map", async ({ page }) => {
+    await page.locator('.card[data-deck="five-oceans"]').click();
+    await playable(page);
+    await page.evaluate(() => {
+      const w = window as any, r = w.__fathom.run;
+      r.cur = [r.cur, ...r.queue].find((it: any) => it.label === "Pacific Ocean");
+      w.t.press("btnHint");
+    });
+    await page.waitForFunction(() => !(window as any).__fathom.map.isMoving());
+    const lng = await page.evaluate(() => (window as any).__fathom.map.getCenter().wrap().lng as number);
+    expect(Math.abs(lng), `camera centred on longitude ${lng}`).toBeGreaterThan(140);
+  });
+});

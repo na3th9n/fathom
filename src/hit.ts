@@ -2,6 +2,24 @@ import type { BBox, City, Data, Water } from "./data";
 
 export interface Pick { land: boolean; cands: Water[] }
 
+/**
+ * The narrowest box holding all of `boxes`, going either way round the globe. A box that crosses the edge of the map
+ * (the Pacific) comes back with its east side past 180, which MapLibre reads as "carry on eastwards".
+ */
+export function coverBox(boxes: BBox[]): BBox {
+  const y0 = Math.min(...boxes.map((b) => b[1])), y1 = Math.max(...boxes.map((b) => b[3]));
+  // Start just after the widest stretch of longitude that no box covers.
+  const byWest = [...boxes].sort((a, b) => a[0] - b[0]);
+  let reach = byWest[0][2], gap = 0, west = byWest[0][0], east = 0;
+  for (const b of byWest.slice(1)) {
+    if (b[0] - reach > gap) { gap = b[0] - reach; west = b[0]; east = reach + 360; }
+    reach = Math.max(reach, b[2]);
+  }
+  // the stretch over the map's edge, from the last box round to the first
+  if (byWest[0][0] + 360 - reach >= gap) { west = byWest[0][0]; east = reach; }
+  return [west, y0, east, y1];
+}
+
 function pipRing(r: number[][], x: number, y: number): boolean {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
