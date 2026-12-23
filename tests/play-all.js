@@ -40,11 +40,12 @@
     }
     fit(); return null;
   }
+  // a tap that is a real miss: not correct, and not on hatched ground (those taps are free no-ops)
   function wrongPoint(item) {
     const b = cv.getBoundingClientRect();
-    for (const [fx, fy] of [[.1, .5], [.9, .5], [.5, .3], [.5, .7], [.2, .2], [.8, .8]]) {
-      const ll = m.unproject([b.width * fx, b.height * fy]);
-      if (!f.evaluate(item, ll.lng, ll.lat).right) return [ll.lng, ll.lat];
+    for (let gy = 1; gy < 12; gy++) for (let gx = 1; gx < 12; gx++) {
+      const ll = m.unproject([(b.width * gx) / 12, (b.height * gy) / 12]), v = f.evaluate(item, ll.lng, ll.lat);
+      if (!v.right && !v.neutral) return [ll.lng, ll.lat];
     }
     return null;
   }

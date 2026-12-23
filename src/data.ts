@@ -82,8 +82,3 @@ export function labelPoint(w: Water): [number, number] {
   const m = best[Math.floor(best.length / 2)];
   return [m[0], m[1]];
 }
-
-/** True when the deck asks for seas/bays/straits/oceans (so open water that is not in the deck gets hatched). */
-export function deckHasSeas(d: Data, deck: Deck): boolean {
-  return deck.items.some((it) => it.ids.some((id) => { const w = d.byId.get(id); return !!w && !!w.polys && w.kind !== "lake" && w.kind !== "reservoir" && w.kind !== "river" && w.kind !== "province"; }));
-}

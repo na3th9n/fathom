@@ -1,6 +1,6 @@
 import "./style.css";
 import * as maplibregl from "maplibre-gl";
-import { deckHasSeas, loadData, labelPoint, type BBox, type Data, type Deck, type Item } from "./data";
+import { loadData, labelPoint, type BBox, type Data, type Deck, type Item } from "./data";
 import { createChart, OK_COLORS, type Chart } from "./chart";
 import { pick, pickRegion, nearestCity, km, distToItem, coverBox } from "./hit";
 import { sound, primeAudio } from "./audio";
@@ -123,7 +123,7 @@ function startRun(deck: Deck) {
   deckSet = new Set(deck.items.flatMap(idsOf)); gone = new Set(); found = new Map(); foundIds = new Set();
   chart.setDeck([...deckSet]);
   chart.setActive(true);
-  seaMaskOn = deckHasSeas(data, deck); chart.setSeaMask(seaMaskOn);
+  seaMaskOn = true; chart.setSeaMask(true);   // every deck: water it does not ask for is hatched
   chart.showOceanLines(deck.id === "five-oceans");
   chart.showRegions(deck.region ?? null, [...deckSet].filter((id) => data.cityById.has(id)));
   chart.setBorders(mode === "learn");
@@ -215,7 +215,7 @@ function updateProgress() {
 }
 
 const tolCity = () => (coarse ? 44 : 30);
-interface Verdict { neutral?: boolean; right: boolean; flash?: string; text: string; head?: string }
+interface Verdict { neutral?: boolean; title?: string; right: boolean; flash?: string; text: string; head?: string }
 
 function evaluate(item: Item, lng: number, lat: number): Verdict {
   const z = map.getZoom(), country = run!.deck.region;
@@ -224,6 +224,7 @@ function evaluate(item: Item, lng: number, lat: number): Verdict {
     const target = data.cityById.get(item.ids[0])!;
     if (n && n.city.id === target.id && n.px <= tolCity()) return { right: true, text: "" };
     if (n && n.px <= tolCity()) return { right: false, flash: n.city.id, text: `That's ${n.city.name}.` };
+    if (!pickRegion(data, lng, lat, country!)) return { right: false, neutral: true, title: "Hatched ground", text: "Nothing charted here. Not part of this voyage." };
     const d = km([lng, lat], [target.lng, target.lat]);
     const brg = (Math.atan2(target.lng - lng, target.lat - lat) * 180) / Math.PI;
     const dir = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(((brg + 360) % 360) / 45) % 8];
@@ -232,7 +233,8 @@ function evaluate(item: Item, lng: number, lat: number): Verdict {
   if (item.type === "province") {
     const r = pickRegion(data, lng, lat, country!);
     if (r && deckSet.has(r.id)) return { right: item.ids.includes(r.id), flash: r.id, text: `That's ${r.name}.` };
-    return { right: false, text: r ? `${r.name} isn't one of these.` : "Nothing but open water out there." };
+    if (!r) return { right: false, neutral: true, title: "Hatched ground", text: "Nothing charted here. Not part of this voyage." };
+    return { right: false, text: `${r.name} isn't one of these.` };
   }
   const p = pick(data, lng, lat, z, coarse ? 13 : 7), cands = p.cands.filter((c) => deckSet.has(c.id)), top = cands[0];
   const offDeck = p.cands.find((c) => !deckSet.has(c.id) && (c.kind === "lake" || c.kind === "reservoir" || c.kind === "river"));
@@ -248,7 +250,7 @@ function onClick(e: maplibregl.MapMouseEvent) {
   setHover(null);
   const v = evaluate(item, e.lngLat.lng, e.lngLat.lat);
   if (!v.right && v.flash && foundIds.has(v.flash)) { toast("good", "Already charted", "That one is done. Find the next."); return; }
-  if (v.neutral) { toast("bad", "Hatched waters", seaMaskOn && !v.text.includes("is hatched") ? "Nothing charted here. Not part of this voyage." : v.text); return; }
+  if (v.neutral) { toast("bad", v.title ?? "Hatched waters", seaMaskOn && !v.text.includes("is hatched") ? "Nothing charted here. Not part of this voyage." : v.text); return; }
   if (!v.right && v.flash && gone.has(v.flash)) { toast("bad", "Already ruled out", "Try somewhere else."); return; }
   if (v.right) onCorrect(item, e.point.x, e.point.y); else onWrong(item, v, e.point.x, e.point.y, e.lngLat);
 }
