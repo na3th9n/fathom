@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const PORT = 5299;   // not Vite's 5173, so a running `npm run dev` is left alone
+const PORT = Number(process.env.PW_PORT ?? 5299);   // not Vite's 5173, so a running `npm run dev` is left alone
 
 export default defineConfig({
   testDir: "tests/browser",

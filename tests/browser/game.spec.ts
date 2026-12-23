@@ -101,3 +101,20 @@ test.describe("the last life in Master", () => {
     }
   }
 });
+
+test.describe("hatched ground is a free tap", () => {
+  const cases: [string, [number, number], string][] = [
+    ["jp-provinces", [-30, 20], "mid-Atlantic, off Japan"],
+    ["jp-provinces", [105, 35], "China, outside Japan"],
+    ["world-lakes", [-30, 20], "open sea in a lake deck"],
+  ];
+  for (const [deck, at, why] of cases) {
+    test(`${deck}: ${why}`, async ({ page }) => {
+      await page.evaluate((id) => (window as any).t.start(id), deck);
+      await playable(page);
+      const before = await runState(page);
+      await page.evaluate((p) => (window as any).t.click(p), at);
+      expect(await runState(page)).toEqual(before);
+    });
+  }
+});
